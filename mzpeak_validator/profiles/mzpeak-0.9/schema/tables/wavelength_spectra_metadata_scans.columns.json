@@ -1,0 +1,89 @@
+{
+ "file": "wavelength_spectra_metadata_scans",
+ "source": "docs/schemas/wavelength-spectra.md, Wavelength spectrum scan metadata (:83-109). Defined: the columns the chapter lists, and the five scan attributes the spectrum scans table defines beside them (spectra.md:224-235: mass_resolution, zoom_scan, mass_resolving_power, ion_injection_time, source_offset_voltage), which the chapter's list leaves out \u2014 a spec question (roadmap Open 7) on which this profile takes the lenient reading. Any other child of MS:1000503 / MS:1000018 / MS:1000019, spectrum_reference, ion_mobility_value / ion_mobility_type and the imaging positions are not defined here: such a column takes the opt_ prefix and a column mapping (metadata-tables.md:35, Example 4).",
+ "about": "Columns this specification defines for the table: logical type (integer = any signed or unsigned width; a list = any of the accepted types; absent = any type), whether the column is required, the CV term it carries (accession; term_marker = the column holds child-term CURIEs; self_ok = the term itself is allowed too; unit = the unit the specification fixes for its values; values = the only non-null values its definition names; unique = no non-null value twice \u2014 both keyword-less, checked as warnings by defined_column_values), and nested groups (columns). closed: a column not listed here MUST start with opt_ and have a column_mapping entry. A `parameters` column is defined at every level and its shape is checked by the engine. Edit this file to change what a table may hold. A column the chapter names only as an unlisted child of a term it MAY or MUST supply is not defined: it takes the opt_ prefix and a column mapping (metadata-tables.md:35, :184-190; Example 4's opt_calibration_spectrum).",
+ "closed": true,
+ "columns": {
+  "source_index": {
+   "type": "integer",
+   "required": true
+  },
+  "scan_index": {
+   "type": "integer"
+  },
+  "scan_start_time": {
+   "type": [
+    "double",
+    "float"
+   ],
+   "accession": "MS:1000016",
+   "unit": "UO:0000031"
+  },
+  "instrument_configuration_id": {
+   "type": "integer"
+  },
+  "scan_windows": {
+   "type": "list",
+   "columns": {
+    "scan_window_lower_limit": {
+     "type": [
+      "double",
+      "float",
+      "integer"
+     ],
+     "accession": "MS:1000501"
+    },
+    "scan_window_upper_limit": {
+     "type": [
+      "double",
+      "float",
+      "integer"
+     ],
+     "accession": "MS:1000500"
+    }
+   }
+  },
+  "mass_resolution": {
+   "accession": "MS:1000011"
+  },
+  "scan_rate": {
+   "accession": "MS:1000015"
+  },
+  "zoom_scan": {
+   "accession": "MS:1000497"
+  },
+  "dwell_time": {
+   "accession": "MS:1000502"
+  },
+  "filter_string": {
+   "accession": "MS:1000512"
+  },
+  "preset_scan_configuration": {
+   "accession": "MS:1000616"
+  },
+  "mass_resolving_power": {
+   "accession": "MS:1000800"
+  },
+  "analyzer_scan_offset": {
+   "accession": "MS:1000803"
+  },
+  "elution_time": {
+   "accession": "MS:1000826"
+  },
+  "interchannel_delay": {
+   "accession": "MS:1000880"
+  },
+  "ion_injection_time": {
+   "accession": "MS:1000927"
+  },
+  "source_offset_voltage": {
+   "accession": "MS:1001879"
+  },
+  "first_column_elution_time": {
+   "accession": "MS:1002082"
+  },
+  "second_column_elution_time": {
+   "accession": "MS:1002083"
+  }
+ }
+}

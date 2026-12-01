@@ -1,21 +1,112 @@
 {
-  "file": "wavelength_spectra_metadata",
-  "note": "Packed parallel-facet layout for wavelength (UV/DAD/EMR) spectrum metadata. Mirrors spectra_metadata but WITHOUT precursor/selected_ion facets (EMR spectra have no isolation or fragmentation). Required: spectrum.index primary key (uint) and scan.source_index FK (uint). Per spec docs/schemas/wavelength-spectra.md: 'spectrum.index and scan.source_index MUST be the first column of their respective facets.'",
-  "facets": {
-    "spectrum": {
-      "required": true,
-      "columns": {
-        "index": {"type": "uint", "required": true},
-        "id": {"type": "string", "required": false},
-        "MS_1003060_number_of_data_points": {"type": "uint", "required": false},
-        "number_of_auxiliary_arrays": {"type": "uint", "required": false}
-      }
-    },
-    "scan": {
-      "required": false,
-      "columns": {
-        "source_index": {"type": "uint", "required": true}
-      }
-    }
+ "file": "wavelength_spectra_metadata",
+ "source": "docs/schemas/wavelength-spectra.md, Wavelength spectrum metadata (:44-70). The chapter says the table 'mirrors the spectrum metadata, using a subset of the columns' and lists children of spectrum property / spectrum attribute with 'e.g.', so the spectrum metadata columns stay defined here too (the weaker reading: which subset is not machine-checkable), plus the wavelength terms it names.",
+ "about": "Columns this specification defines for the table: logical type (integer = any signed or unsigned width; a list = any of the accepted types; absent = any type), whether the column is required, the CV term it carries (accession; term_marker = the column holds child-term CURIEs; self_ok = the term itself is allowed too; unit = the unit the specification fixes for its values; values = the only non-null values its definition names; unique = no non-null value twice \u2014 both keyword-less, checked as warnings by defined_column_values), and nested groups (columns). closed: a column not listed here MUST start with opt_ and have a column_mapping entry. A `parameters` column is defined at every level and its shape is checked by the engine. Edit this file to change what a table may hold. A column the chapter names only as an unlisted child of a term it MAY or MUST supply is not defined: it takes the opt_ prefix and a column mapping (metadata-tables.md:35, :184-190; Example 4's opt_calibration_spectrum).",
+ "closed": true,
+ "columns": {
+  "index": {
+   "type": "integer",
+   "required": true
+  },
+  "id": {
+   "type": "string"
+  },
+  "time": {
+   "type": [
+    "double",
+    "float"
+   ]
+  },
+  "ms_level": {
+   "type": "integer",
+   "accession": "MS:1000511"
+  },
+  "data_processing_id": {
+   "type": "string"
+  },
+  "number_of_auxiliary_arrays": {
+   "type": "integer"
+  },
+  "auxiliary_arrays": {
+   "type": "list"
+  },
+  "polynomial_delta_coordinate_interpolation_parameters": {
+   "type": "list",
+   "accession": "MS:1003821"
+  },
+  "polynomial_delta_coordinate_interpolation": {
+   "type": "list",
+   "accession": "MS:1003821"
+  },
+  "spectrum_representation": {
+   "type": "string",
+   "accession": "MS:1000525",
+   "term_marker": true,
+   "self_ok": true
+  },
+  "scan_polarity": {
+   "type": "integer",
+   "accession": "MS:1000465",
+   "values": [
+    1,
+    -1
+   ]
+  },
+  "spectrum_type": {
+   "type": "string",
+   "accession": "MS:1000559",
+   "term_marker": true
+  },
+  "number_of_data_points": {
+   "type": "integer",
+   "accession": "MS:1003060"
+  },
+  "number_of_peaks": {
+   "type": "integer",
+   "accession": "MS:1003059"
+  },
+  "total_ion_current": {
+   "accession": "MS:1000285"
+  },
+  "base_peak_mz": {
+   "accession": "MS:1000504"
+  },
+  "base_peak_intensity": {
+   "accession": "MS:1000505"
+  },
+  "highest_observed_mz": {
+   "accession": "MS:1000527"
+  },
+  "lowest_observed_mz": {
+   "accession": "MS:1000528"
+  },
+  "lowest_observed_ion_mobility": {
+   "accession": "MS:1003437"
+  },
+  "highest_observed_ion_mobility": {
+   "accession": "MS:1003438"
+  },
+  "spectrum_title": {
+   "accession": "MS:1000796"
+  },
+  "ion_mobility_frame_representation": {
+   "type": "string",
+   "accession": "MS:1003439",
+   "term_marker": true
+  },
+  "spectra_combination": {
+   "type": "string",
+   "accession": "MS:1000570",
+   "term_marker": true
+  },
+  "highest_observed_wavelength": {
+   "accession": "MS:1000618"
+  },
+  "lowest_observed_wavelength": {
+   "accession": "MS:1000619"
+  },
+  "lambda_max": {
+   "accession": "MS:1003812"
   }
+ }
 }

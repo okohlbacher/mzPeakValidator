@@ -52,7 +52,7 @@ def enumerate_corpus(data_root, out_dir=None):
         if os.path.abspath(dirpath).startswith(out_abs):
             continue
         for fn in fnames:
-            if fn.endswith(".mzpeak"):
+            if fn.lower().endswith(".mzpeak"):
                 files.append(os.path.join(dirpath, fn))
     files.sort()
     return files

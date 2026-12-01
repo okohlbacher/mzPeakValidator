@@ -1,36 +1,72 @@
 {
-  "about": {
-    "file": "semantic.rules.json",
-    "axis": "cv (term placement)",
-    "purpose": "CV term-PLACEMENT conformance via the PSI CvMapping model (mzPeak port). Where cv.rules.json's cv_inflection checks that each accession is known and resolves, these rules check that the RIGHT terms appear in the RIGHT facet, with the required combination logic (AND/OR/XOR), child-term inheritance (allow_children) and cardinality (is_repeatable). See docs/cv-mapping-design.md.",
-    "applies_to": "the packed facets of spectra_metadata / chromatograms_metadata; imaging rule gated on is_imaging. The split layout (spectra_metadata_scans.parquet etc.) has no packed facets, so the two cv_mapping rules self-skip there; cv_term_placement_metadata reads the index and runs on either layout.",
-    "how_to_amend": "The rule CONTENT lives in the bundled CvMapping files under cv_mapping/ (the spec's own table_rules.json, byte-for-byte). To change which terms are required where, edit those files (or the spec). The engine rules below only bind a mapping file to its mzPeak facet paths (params.path_map) and set the severity ceiling for MUST. 'about'/'doc'/'fix' are documentation; the engine reads id/primitive/severity/recovery/params/fix.",
-    "primitives": {
-      "cv_mapping": "params: mapping_file (bundled CvMapping path), path_map (scope_path -> {file,facet}), [require_imaging]. The engine injects the parsed mapping (_mapping) and the OBO is_a graph (_cv_isa). For each CvMappingRule: MUST -> finding at this rule's severity, SHOULD -> warning, MAY -> skipped (Phase 1). The accessions present in a facet are those its columns carry, in either of two ways: inflected into the column name (${CV}_${ACC}_${name}, plus a _unit_${UCV}_${UACC} suffix), or named by a column_mapping entry in the files[] entry of the table whose `path` is '<facet>.<column>', a direct child column of the facet that exists in the Parquet schema — the same columns the name route reads (a mapping to an absent column, to a column of another facet, to a child of a nested list or struct inside the facet, or without an accession counts for nothing; a mapping in another table's files[] entry is not looked at). Only the mapping's `accession` counts, compared as written; its `unit` does not. A term is satisfied by an accession that equals it (use_term) or is its is_a descendant (allow_children); non-repeatable terms matched by >1 accession are flagged. A `term_marker: true` mapping is a per-row marker, and several marker columns of sibling terms are how a per-row choice is written: its accession satisfies a required term, but it is not counted as an entry, so it never makes a non-repeatable term 'matched by 2 entries' or an XOR 'both'. Column values are not read: a marker that is false on every row still declares its term, as an all-null inflected column does, and a string term marker contributes the accession it is mapped to (the parent), not the child CURIEs it holds. Unmapped scope_paths and absent files/facets are skipped. Schema + index only.",
-      "cv_mapping_json": "params: mapping_file (bundled CvMapping path). Same evaluation as cv_mapping but resolves scope_path/cv_element_path over the JSON index metadata (mzpeak_index.json `metadata`) instead of facet columns: a path walker follows key / key[] / key[field=value] segments to each scope INSTANCE, then gathers the accessions at the relative cv_element_path within it. A MUST is checked per scope instance; an absent scope (no instances) is vacuously conformant. No path_map (the spec paths are used directly)."
-    }
+ "about": {
+  "file": "semantic.rules.json",
+  "axis": "cv-placement",
+  "purpose": "CV term placement, by the PSI CvMapping rules the specification ships: schema/table_rules.json for the metadata tables and schema/semantic_rules.json for the JSON metadata of the index (bundled byte-for-byte under cv_mapping/).",
+  "applies_to": "every archive; a rule whose scope has no table (or no entries) in the archive is not evaluated.",
+  "spec_basis": "schema/table_rules.json, schema/semantic_rules.json, docs/schemas/*.md (the MUST supply / MAY supply lines), docs/archive/*.md. A MUST rule is an error, a SHOULD rule a warning, MAY is not enforced.",
+  "primitives": {
+   "cv_mapping": "params: mapping_file, path_map (scope_path -> {file, [group], [schema_key]}). A scope carries the terms of its defined columns (column spec accession), of its column_mapping entries and, outside --quick, of its parameters list; term-marker columns count as markers, a boolean one only when some row holds true. A list group (scan_windows) with no non-null element has no instance; a struct group the column spec defines and the table leaves out is an empty scope. A term of a bundled CV that the declared release lacks satisfies nothing (an unmet rule is unverifiable, info, only for a newer or uncomparable declared release or an obsolete term). Scopes without a path_map entry are not evaluated.",
+   "cv_mapping_json": "params: mapping_file, [warn_only] (rule ids reported as warnings), [when] ({rule id: logical table}: that rule is evaluated only when the archive lists the table). The same rules over mzpeak_index.json metadata, resolving scope_path / cv_element_path as JSON paths; a filter value @a.b.c is the value at that dotted path of the index. An unmet rule whose scope holds a term of a bundled CV that the pinned snapshot lacks is info (unverifiable) only when the archive declares a newer or uncomparable release of that CV or the term is obsolete; otherwise the term satisfies nothing."
   },
-  "rules": [
-    {"id": "cv_term_placement_tables", "primitive": "cv_mapping", "severity": "warning", "recovery": "none",
-     "doc": "CV term placement for the spectra_metadata / chromatograms_metadata facets, from the spec's cv_mapping/table_rules.json. Shipped at WARNING in Phase 1 (advisory, non-regressing): some spec MUSTs were written against mzML's element model and do not yet map cleanly to mzPeak's packed facets (e.g. spectrum type wants a child of MS:1000559; scan 'spectra combination' MS:1000570 is not represented). Promote to error per-rule once the spec/converter reconcile (one-line severity change). data_arrays[] and products[] scopes are intentionally unmapped (Phase 2). Since catalog 1.18 a term also counts when a column of the facet carries it through a column_mapping entry. A boolean term-marker column that names a concrete spectrum type (MS:1000294 ...) therefore declares it, whatever its values, and marker columns are not counted as second entries of a non-repeatable term. Not seen: the spec's string term marker for spectrum type (spectrum.spectrum_type mapped to the parent MS:1000559, child CURIEs as values) — the primitive does not read values, so 'spectrum type' is still reported missing there.",
-     "fix": "Declare the required CV term in the named facet: as an inflected ${CV}_${ACC}_${name} column, or as a column with a column_mapping entry naming the term. For 'spectrum type', use a concrete child of MS:1000559 (e.g. MS:1000294 mass spectrum), not the abstract parent.",
-     "params": {"mapping_file": "cv_mapping/table_rules.json",
-                "path_map": {
-                  "/spectrum": {"file": "spectra_metadata", "facet": "spectrum"},
-                  "/spectrum/precursors[]/selected_ions[]": {"file": "spectra_metadata", "facet": "selected_ion"}
-                },
-                "_unmapped_phase2": ["/spectrum/scan_list*, /spectrum/precursors[]/activation, /spectrum/precursors[]/isolation_window, /spectrum/{products,data_arrays}[], /chromatogram* : mzPeak's packed facets do not surface these as inflected columns today (spectra combination, scan-window limits, activation, isolation, binary-data terms); mapping awaits spec/converter confirmation. Add a path_map entry to enable."]
-                }},
-
-    {"id": "cv_term_placement_metadata", "primitive": "cv_mapping_json", "severity": "warning", "recovery": "none",
-     "doc": "CV term placement over the JSON index metadata parameters — file_description.contents[], instrument_configuration_list[].components[] (ionization/analyzer/detector type), software_list[], data_processing_method_list[].methods[] — from the spec's cv_mapping/semantic_rules.json (bundled verbatim). The cv_mapping_json primitive resolves each rule's scope_path to its instance objects in mzpeak_index.json `metadata` and checks the accessions at cv_element_path. Advisory (warning) in Phase 1, like the table rules: several spec MUSTs use `use_term` on an abstract parent (e.g. ionization type MS:1000008, mass analyzer type MS:1000443) that real files satisfy with a concrete child, and empty parameter lists fail their MUST — these surface as advisory findings. MAY rules are not enforced.",
-     "fix": "Declare the required CV term in the named metadata block; where the rule uses the abstract parent term directly (use_term), add that exact term, not only a child.",
-     "params": {"mapping_file": "cv_mapping/semantic_rules.json"}},
-
-    {"id": "cv_term_placement_imaging", "primitive": "cv_mapping", "severity": "warning", "recovery": "none",
-     "doc": "Imaging-profile CV placement (cv_mapping/imaging_table_rules.json), gated on is_imaging, packed layout: the scan facet of spectra_metadata MUST carry the pixel coordinates IMS:1000050 (position x) AND IMS:1000051 (position y) — as the imaging profile's columns scan.position_x / scan.position_y, which carry their terms through column_mapping entries, or under an earlier draft's inflected names (scan.IMS_1000050_position_x). The mzPeak analogue of the mzML MALDI object rules. What it adds to the imaging rules is the facet: positions held in another facet (spectrum.position_x) satisfy imaging_coordinates_1based and imaging_position_columns and are reported only here. It looks at the set of terms in the facet, not at which column carries which, so two mappings with swapped accessions satisfy it (imaging_position_columns reports them). Split layout (positions in spectra_metadata_scans.parquet, as mzpeak-convert writes them): not evaluated — spectra_metadata has no scan facet there and the rule self-skips. This is deliberate: on that layout a missing position column is imaging_coordinates_1based's error and a missing or wrongly-termed column mapping is imaging_position_columns' error, so this rule would only repeat their findings as warnings. Until catalog 1.18 the rule read inflected column names only and warned on every packed archive that used the profile's names.",
-     "fix": "Carry the pixel coordinates in the scan facet as the columns position_x and position_y (imaging profile), each with a column_mapping entry in the files[] entry of spectra_metadata.parquet naming its term (path scan.position_x, accession IMS:1000050; path scan.position_y, accession IMS:1000051).",
-     "params": {"mapping_file": "cv_mapping/imaging_table_rules.json", "require_imaging": true,
-                "path_map": {"/spectrum/scan_list/scans[]": {"file": "spectra_metadata", "facet": "scan"}}}}
-  ]
+  "not_mapped": "table_rules.json scopes left out of path_map: /spectrum/scan_list (scan_must asks for spectra combination, which spectra.md lets a writer leave out: absent or null means no combination); the data_arrays[] scopes (*_binarydataarray_must: binary data array and binary data type are the array index's array_type and data_type, whose MS:1000513 / MS:1000518 ancestry array_index_valid checks; a compression term (MS:1000572) has no required place in Draft 6: the optional transform may name one, such as Numpress, and array_index_valid checks it when present, and the chunked layout names one per chunk in chunk_encoding, so the compression part of the AND rule is not enforced, the specification's own example having transform null); the MAY-only scopes, among them /spectrum/precursors[]/isolation_window (precursor_isolationwindow_may: table_rules.json says MAY, spectra.md:267 says MUST supply children of MS:1000792 and :269 allows an absent or undefined window; the weaker reading is taken, no error).",
+  "how_to_amend": "Each rule instantiates a primitive of mzpeak_validator/core.py. The engine reads only id / primitive / severity / recovery / params / fix; 'about' and 'doc' are documentation."
+ },
+ "rules": [
+  {
+   "id": "cv_term_placement_tables",
+   "primitive": "cv_mapping",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "mapping_file": "cv_mapping/table_rules.json",
+    "path_map": {
+     "/spectrum": {
+      "file": "spectra_metadata"
+     },
+     "/spectrum/scan_list/scans[]/scan_windows[]": {
+      "file": "spectra_metadata_scans",
+      "group": "scan_windows"
+     },
+     "/spectrum/precursors[]/selected_ions[]": {
+      "file": "spectra_metadata_selected_ions"
+     },
+     "/spectrum/precursors[]/activation": {
+      "file": "spectra_metadata_precursors",
+      "group": "activation"
+     },
+     "/chromatogram": {
+      "file": "chromatograms_metadata"
+     }
+    }
+   },
+   "doc": "table_rules.json over the metadata tables: a spectrum has a spectrum type and a spectrum representation; a scan window has its lower and upper limit; a selected ion has an ion selection attribute; an activation has a dissociation method; a chromatogram has a chromatogram type. A boolean term marker that is false or null in every row carries nothing (metadata-tables.md:83-84); a scan window element whose limits are null or held only in its parameters list is judged (an empty list is no window, spectra.md:212); a precursors table that leaves the activation group out is judged as an all-null one (spectra.md:273, :285-286; metadata-tables.md:25 null is absence). An unmet rule whose scope holds a term the pinned snapshot lacks is info only when the archive declares a newer (or uncomparable) CV release; a term missing from the declared release is no term (conformance.md:25, :38-39)."
+  },
+  {
+   "id": "cv_term_placement_metadata",
+   "primitive": "cv_mapping_json",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "mapping_file": "cv_mapping/semantic_rules.json",
+    "warn_only": [
+     "contact_must"
+    ]
+   },
+   "doc": "semantic_rules.json over the index metadata: file_description contents, instrument configurations and their components (ionization, analyzer, detector type), software, data processing steps. contact_must (contact name AND affiliation) is held to a warning: file_description.md requires of a contact only a descendant of MS:1000585, which cv_term_placement_prose checks. A term of a bundled CV missing from the release the archive declares (the pin or older) satisfies nothing; only under a newer declared release is an unmet rule unverifiable (info)."
+  },
+  {
+   "id": "cv_term_placement_prose",
+   "primitive": "cv_mapping_json",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "mapping_file": "cv_mapping/prose_rules.json",
+    "when": {
+     "sourcefile_nativeid_should": "spectra_metadata"
+    }
+   },
+   "doc": "Term placement the prose of the specification requires and its CvMapping files do not state (cv_mapping/prose_rules.json): a contact carries at least one contact attribute (MUST; file_description.md:101 \"MUST contain a descendant of MS:1000585|contact attribute one or more times\"). Warnings for two SHOULDs: every source file carries a checksum term, a descendant of MS:1000561 (its value is sourcefile_checksum_value's; file_description.md:15 \"Each file's checksum SHOULD be recorded ... any term derived from MS:1000561|data file checksum type\"); in an archive with spectra the default source file (run.default_source_file_id) gives the nativeID format, a descendant of MS:1000767 (spectra.md:96-99 \"The specific format SHOULD be given in the file-level metadata as given by the file_description.source_file.parameters where source_file.id == run.default_source_file_id\"). No source file, no finding (spectra.md:103)."
+  }
+ ]
 }

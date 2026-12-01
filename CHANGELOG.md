@@ -1,6 +1,180 @@
 # Changelog
 
-Releases before 0.9.22 are recorded in the git history and in the catalog list in CLAUDE.md.
+Releases before 0.9.22 are recorded in the git history.
+
+## 0.10.0 — 2026-11-30 (rule-primitive catalog 1.22)
+
+The profile `mzpeak-0.9` now follows **mzPeak 0.9, Draft 6** (`HUPO-PSI/mzPeak-specification` @ `cf1db41`,
+2026-11-29; before: `840ba4a`, 2026-09-30). Every archive of the current writer failed the previous release on
+the stale bundled schemas alone. An archive written for an earlier draft no longer passes.
+
+### Changed
+- **Bundled specification artifacts re-synced.** All 12 JSON Schemas under `schema/json/` are the specification's
+  again, byte for byte (two had been edited by hand). `tools/check_spec_pin.py` compares them with the pinned
+  commit, runs in CI, and re-pins with `--update`.
+- **PSI-MS snapshot 4.2.18** (was 4.1.257, which lacks `MS:1003870` index array). A term the pinned snapshot does
+  not hold is no longer reported as "not a descendant": it cannot be placed, and `cv_terms_exist` warns.
+- **Tables are found through the index** (`entity_type` + `data_kind`), never by member name, and signal columns
+  through the array index. An archive that names its members differently is validated like any other.
+- **Severity follows the specification**: error = a MUST is violated, warning = a SHOULD or an advisory rule.
+  Raised to error: `index` contiguity, chunk order, CV term placement (`cv_term_placement_tables`,
+  `cv_term_placement_metadata`; `contact_must` stays a warning, see `docs/cv-mapping-design.md`), an unknown major
+  `metadata.version`.
+- **Imaging profile as merged**: applies when `metadata.imaging.enabled` is true, and only then; the six checks
+  of "What a validator checks".
+- **Engine**: a malformed `mzpeak_index.json` is a finding, not exit code 2; encrypted Parquet (encrypted footer,
+  or encrypted columns under a plaintext footer) is reported as info instead of aborting the process; large ZIP
+  members are extracted under a neutral name (a member name with `..` could leave the temp directory); ZIP member
+  names are read as UTF-8 with or without the language flag; `members_stored` also runs on remote archives; an
+  exception inside an advisory rule is a warning; `--quick` says in the report how many rules it skipped; the
+  `large_`, view and dictionary variants of string, binary and list are one type each.
+
+- **Robustness and scale**: malformed index, array-index and table content gives findings, never "rule … raised …";
+  a damaged member is reported by `member_checksum_sha512` and "could not read" findings; encrypted columns make
+  the rules that need them stand down with an info finding; auxiliary arrays and chunk lists are read without
+  their binary payload and in small batches (peak memory on a 4.9 GB archive 34 GB → 9 GB).
+- **Where the specification is optional or its passages disagree, no error**: `number_of_data_points` of
+  chromatograms and wavelength spectra (warning, absent or null not checked); null marking declared on wavelength
+  spectra (warning); a CvMapping rule whose only candidate term is newer than the pinned CV (warning "cannot be
+  verified"); an array of a type that an entry does not use (null or empty for it) is neither null marking nor a
+  length mismatch; terms of a secondary namespace defined in a declared CV's file (PEFF in PSI-MS); integers
+  written as `1.0`; `MS:1000576` (no compression) as a transform in the point layout.
+
+### Added
+- `array_index_valid` — every `data_arrays` / `peaks` table (wavelength spectra included): array index present
+  and schema-valid, `prefix` against the table's group, paths and completeness, one layout family, entity index
+  first / uint64 / `MS:1003870`, the four chunk roles exactly once, `data_type` / `array_type` / `unit` ancestry,
+  time arrays in minutes, `data_processing_id` references, no obscuring transform in the point layout, null-marking
+  transforms.
+- `signal_arrays_ordered` — entity index ascending; ranked arrays in lexicographic order (any axis, any rank);
+  chunks ascending with `chunk_end` < the next `chunk_start`; chunk encodings; parallel list lengths; null runs.
+- `entity_keys` — `index` non-null and incrementing by 1 (a start other than 0: warning); `source_index`, signal entity index and
+  `precursor_index` resolve; for all three entity types and the `products` tables.
+- `key_column_first`, `columns_*` for all eleven metadata tables (defined columns and types, `opt_` prefix and
+  column mapping for any other column, unique names, `parameters` and `auxiliary_arrays` shape).
+- `members_listed`, `zip_member_flags`, `parquet_page_index`; in `index_files_present`: unique names and at most
+  one member per `entity_type` + `data_kind`.
+- `id_references` (ids unique, references resolve, from the schemas' `x-key-space` / `x-references`), `step_order`,
+  RFC 3339 `start_time` with UTC offset, foreign keys from tables into the index
+  (`data_processing_id`, `instrument_configuration_id`).
+- `cv_list_declared` now covers every CURIE the archive writes (index, array indexes, term-marker values,
+  parameters), not CV codes in column names.
+- `per_*_data_points` / `per_spectrum_peaks` in both layouts and for chromatograms and wavelength spectra;
+  `parameter_not_in_column_and_list`; `centroids_in_peaks_table`; auxiliary-array CURIE ancestry.
+- `columns_provenance_signature`, `provenance_table_structure` — the key-less structure of the signature table.
+- `cv_term_placement_prose` (`cv_mapping/prose_rules.json`).
+- Per column: page index and statistics (`parquet_page_index`); no top-level column beside the layout group of a
+  signal table; time columns in minutes by path (`time`, `scan_start_time`); `items` and `data_processing_id` of
+  auxiliary arrays; `PARE` / ZIP-encrypted index reported as findings.
+- Array index: `sorting_rank` 0 or below only on the entity index, the physical shape each buffer format implies, chunk_start / chunk_end / chunk_encoding entries copy the
+  identity of chunk_values, every chunk_transform entry names its transform. Signal order: NaN in a ranked array,
+  null runs across read batches. Child-CURIE columns hold a child (the term itself only for dissociation method and
+  spectrum representation); `products.precursor_index` resolves; a group of the specification is a group; a canonical
+  term under an `opt_` name (warning); a boolean marker forbids its term in the parameters list in every row; NaN in
+  the index; required fields of auxiliary arrays; null signatures. cv_list completeness also covers standardized
+  marker columns and auxiliary arrays.
+- Not errors: CV-term columns promoted from parameters take any Parquet type (`metadata-tables.md`); notices about
+  the validator's own CV snapshots are info; a mapping to an absent column is info; an empty provenance table;
+  several `proprietary` members of one kind; a reference into a list the archive leaves empty (warning).
+
+### Removed
+- **The packed struct-facet metadata layout** of earlier drafts and its rules, column specs and fixtures
+  (`columns_spectra_metadata` in its packed form, `*_split` twins, `facet_key_column_first`,
+  `cv_inflection_*`, `cv_term_placement_imaging`, `cv_mapping/imaging_table_rules.json`, …).
+- **Rules without a basis in the specification**: `intensity_nonneg_*`, `mz_finite_data`, `*_dtype_*`, the signal
+  column specs (physical types and column names of data arrays are free), `imaging_coordinates_1based`,
+  `imaging_positions_within_grid`, `imaging_marker`, the `coordinate_base` / `pixel_count` / absolute-offset
+  checks, `imaging_mz_range_stored`, the four optical-image rules, the `metadata.sample_metadata` check, the
+  seven `meta_*_valid` rules on Parquet-footer copies of the file-level metadata, `cv_list_schema_valid`
+  (covered by the index schema), `spectrum_representation_not_null` (covered by term placement).
+- The footer-counter rules are kept as **advisory** info findings (`advisory.rules.json`): the specification
+  defines no footer counters, an absent key is never reported, and no counter rule is an error or a warning.
+- Primitives no longer in the catalog: `cv_inflection`, `data_kind_facet`, `dtype_role`, `column_predicate`,
+  `grouped_monotonic`, `index_contiguous`, `count_sum_equals_rows`, `grouped_count_equals`, `chunk_columns`,
+  `chunk_bounds`, `column_order`, `column_not_all_null`, `imaging_coordinates`, `imaging_marker`,
+  `imaging_position_columns`, `imaging_position_bounds`, `imaging_mz_range`, `member_exists`, `blob_hash`,
+  `tiff_magic`, `image_index_entry`. The `MZP` vocabulary snapshot is no longer bundled.
+- 124 rules → 99; 42 primitives → 54.
+
+### Conformance review (catalog 1.21)
+Results of a chapter-by-chapter review of the validator against Draft 6, in nine work packages.
+- **Inside the chunks** — `chunk_contents` decodes every chunk encoding (none, delta, MS-Numpress linear, the linear
+  and square-root grids) and checks order, bounds, lengths and null runs; `chunk_transform_columns` checks the
+  transform columns' shape. Chunks stored only as Numpress or grid are now point-counted.
+- **Provenance** — `provenance_signatures` checks each signature's CMS structure and recomputes the Digest Process;
+  signature values and certificate chains are not verified. `provenance_table_structure` checks member rows against
+  the archive and the Parquet footer.
+- **Metadata tables** — every `parameters` list (groups and auxiliary arrays included) is checked for duplicates,
+  value slots and JSON list values; `msn_precursor_chain`, `spectrum_representation_every_row`; column specs for
+  chromatogram scans and wavelength precursors / selected ions / products; the wavelength scans table holds the
+  columns wavelength-spectra.md lists plus the five spectrum scan attributes it leaves out; any other column, a
+  child of a term the chapter lets the table supply included, needs `opt_` and a mapping; term-marker mappings
+  without `term_marker: true` are errors.
+- **New SHOULD warnings** — time-sorted index, `time` from the scans, empty `scan_windows`, sequential secondary
+  indexes, precursor MS levels, co-isolation index, FAIMS ramps, recommended array names, `cv_list` uris naming a
+  fixed release, CV term names, custom software names, SDRF sample names, source-file checksum and nativeID format,
+  the imaging pixel size.
+- **Changed checks** — `array_index_valid` (duplicate entries, full paths, `context`, data_type against the stored
+  type, the parallel time column, CV release policy); `signal_arrays_ordered` (null marking per entity and chunk,
+  zero runs, rank ties, uint64 above 2^63, the time column); MS:1003901 alone is no longer reported; ZIP64 headers,
+  the column index, ECMA-262 schema patterns, real calendar dates; dot-files of an unpacked archive are members.
+- **Engine** — a file that is no readable ZIP, a zip bomb or a damaged index is a finding (exit 1), not exit 2;
+  remote mode uses the standard library only and reports host failures as exit 2; string_view / list_view /
+  dictionary columns are read as plain types; a footer the Thrift reader cannot follow gives an info, not a process
+  abort. On a 4.9 GB MS-Numpress archive: peak memory 9.4 GB → 2.2 GB; run time about doubles (50 s → 103 s),
+  spent decoding its chunks.
+- 26 rules and 19 primitives added (73 → 99 rules, 35 → 54 primitives); 402 fixtures; eight new unit-test files.
+- On the 17 Draft-6 sample archives: no new kind of error; new warnings for converter deviations (time not sorted
+  along the index, precursor MS level, CV term names, nativeID format).
+- 0.9.25 (git `6fa62da`, imaging `mz_range` check, catalog 1.19) has no entry of its own: its check was removed with
+  the Draft-6 imaging profile above.
+
+### Second review (catalog 1.22)
+Fixes of a second chapter-by-chapter review: 96 confirmed findings (13 P0, 24 P1, 51 P2, 8 P3) in five work
+packages; 94 fixed, one not fixed (`run.start_time`, not checkable), one in part (uint64 widths of the secondary
+index columns), see `docs/roadmap-full-conformance.md`.
+- **No crash on hostile input**: a provenance row at offset 2^63 or 2^64 − 1, a ZIP whose entries need
+  version 6.4, a damaged ZIP member, a provenance row over an encrypted column (a process abort before), a
+  footer column path that is not UTF-8, an index with a byte order mark: findings now. pandas is no longer
+  imported through pyarrow < 22. Remote reads stop at a member's declared size and check its CRC.
+- **False errors removed**: encrypted MS-Numpress / grid columns, sorting ranks beyond 2^63, `buffer_format:
+  index` on any array, grid chunks without a decoder (counted by `len(indices)`), a duplicate term in signal or
+  provenance tables, nested groups mapped by their leaves, float columns holding NaN without a column index,
+  0-row row groups, columns a newer minor `metadata.version` may define (warning), one member described twice
+  (info), a term name or obsolete term under an older declared CV release (info), a run default into an empty
+  list (warning), an upper-case IMS commit hash, an undeclared CV without a bundled snapshot in an archive
+  that declares another such CV (warning).
+- **MUSTs now enforced**: null pairs, MS:1003901 and three stored zeros in null-marked entities and chunks;
+  ranked `chunk_secondary` lists; a null `chunk_values` in an MS-Numpress row; list-of-list chunk columns;
+  secondary transform counts; group-typed opaque transforms; non-CURIE `grid_type`; references into empty lists;
+  the derived-data content-reference to the last glob node; one content-type / message-digest attribute per
+  SignerInfo; a used CV with an empty uri or version; null fields of auxiliary arrays and parameters; MSn chains
+  across a precursor absent from the archive; an absent `activation` group; boolean markers false in every row;
+  scan windows whose limits sit in their parameters; CURIEs the declared CV release does not hold; a column
+  index for float columns; the 4 GiB ZIP offset wrap without ZIP64; segment order by provenance index value.
+- **Downgraded where no keyword applies**: footer counters (info), row-group size above 500 MB (info, now
+  500,000,000 bytes), `index` not starting at 0 in metadata and provenance tables (warning), auxiliary-array
+  counts (warning), chunk bound entries with another `buffer_priority` (warning), non-uint64 provenance
+  integers (warning).
+- **10 new rules (warnings)**: `defined_column_values`, `entity_kind_prefix`, `external_spectrum_usi`,
+  `precursor_id_matches_index`, `wavelength_files_without_spectra`, `ion_mobility_frame_representation`,
+  `ion_mobility_values_without_dimension` (heuristic for the spectra.md:209 MUST), `sourcefile_checksum_value`,
+  `instrument_multi_analyzer_configurations`, `derived_source_files_listed`.
+- **Scale**: CK1 (4.9 GB MS-Numpress) 98 s, 2.4 GB max RSS (base 97 s, 2.3 GB); a 1.1 GB single-row-group
+  archive 13.3 → 4.9 GB; null marking streamed per entity (2·10^5 spectra 91 → 23 MB); `parameter_not_in_column_and_list`
+  7.6 → 2.9 s on 10^7 spectra; 8000 glob signatures 13 s → 0.2 s; OIDs over 1024 bytes refused (27 s → 0.5 s).
+- 99 → 109 rules, 54 → 61 primitives, 402 → 532 fixtures, 13 → 18 test files (`test_fix_*.py`).
+- On the 17 Draft-6 samples: the same errors; new warnings `derived_source_files_listed` (12 archives, the
+  converter's mzML input is no source file) and `ion_mobility_frame_representation` (pasef.chunked). CK1 gains
+  an error (590038 MS-Numpress chunks with a null `chunk_values`) and an `entity_kind_prefix` warning; its
+  CV-name warnings become info.
+
+### Tests
+- `make_fixtures.py` builds Draft-6 archives: 402 fixtures (87 before), each the conformant base archive with one
+  edit. `test_container.py` (ZIP, encrypted Parquet, `--quick`, row groups) replaces `test_layout.py`,
+  `test_row_group_health.py`, `test_imaging_checks.py` and `test_conformance_checks.py`; `test_cv_mapping.py` is
+  rewritten for the flat tables. `test_malformed.py`: every node of the index and of the array indexes replaced
+  by a value of another type, every column replaced, dropped or duplicated — no run may raise.
 
 ## 0.9.24 — 2026-10-02 (rule-primitive catalog 1.18)
 

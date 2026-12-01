@@ -34,14 +34,42 @@ jobs:
           pip install -e .
       - name: Smoke test (fixtures + cross-language verdict gate)
         run: python smoke_test.py
-      - name: Unit test — cv_mapping (facet CV term placement)
+      - name: Unit test — cv_mapping (CV term placement in the metadata tables)
         run: python test_cv_mapping.py
-      - name: Unit test — cv_mapping_json (metadata CV term placement)
+      - name: Unit test — cv_mapping_json (CV term placement in the index metadata)
         run: python test_cv_mapping_json.py
-      - name: Unit test — parquet_row_group_health
-        run: python test_row_group_health.py
-      - name: Unit test — layout primitives (chunk/aux/zip/order)
-        run: python test_layout.py
+      - name: Unit test — container (ZIP, encrypted Parquet, --quick, row groups)
+        run: python test_container.py
+      - name: Malformed input yields findings, never an exception
+        run: python test_malformed.py
+      - name: Unit test — engine scale (footer reader, memory bounds, Arrow view types)
+        run: python test_engine-scale.py
+      - name: Unit test — index and container (ZIP records, remote mode, ECMA patterns)
+        run: python test_index-container.py
+      - name: Unit test — metadata and CV (cv_list, param names, SDRF, source files)
+        run: python test_metadata-cv.py
+      - name: Unit test — signal arrays and array index (point layout, null marking, time column)
+        run: python test_signal-point.py
+      - name: Unit test — chunk decoding (delta, MS-Numpress linear, grid)
+        run: python test_chunk-decode.py
+      - name: Unit test — parameters lists and column specs
+        run: python test_tables-params.py
+      - name: Unit test — SHOULD-level metadata-table checks
+        run: python test_tables-should.py
+      - name: Unit test — imaging profile and provenance signatures
+        run: python test_imaging-provenance.py
+      - name: Review-2 fixes — container and engine robustness
+        run: python test_fix_container.py
+      - name: Review-2 fixes — signal arrays and null marking
+        run: python test_fix_signal.py
+      - name: Review-2 fixes — chunked layout, page index, chunk scan memory
+        run: python test_fix_chunk.py
+      - name: Review-2 fixes — metadata tables and column specs
+        run: python test_fix_tables.py
+      - name: Review-2 fixes — index metadata, CVs, provenance
+        run: python test_fix_metadata.py
+      - name: Consistency of rules, fixtures, docs and CLI
+        run: python test_consistency-tests.py
 
   build:
     name: build & verify wheel
@@ -72,7 +100,7 @@ jobs:
               "profiles/mzpeak-0.9/cv_mapping/table_rules.json",
               "profiles/mzpeak-0.9/rules/semantic.rules.json",
               "profiles/mzpeak-0.9/schema/json/mzpeak_index.json",
-              "profiles/mzpeak-0.9/schema/tables/spectra_data.columns.json",
+              "profiles/mzpeak-0.9/schema/tables/spectra_metadata.columns.json",
           ]
           missing = [r for r in required if not any(n.endswith(r) for n in names)]
           if missing:
@@ -85,6 +113,8 @@ jobs:
           pip install dist/*.whl
           python make_fixtures.py /tmp/fx
           mzpeak-validate /tmp/fx/pass/valid
+      - name: Bundled spec artifacts equal the pinned spec commit
+        run: python tools/check_spec_pin.py
       - name: Upload distributions
         uses: actions/upload-artifact@v4
         with:

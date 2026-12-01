@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mzPeak metadata software list",
-  "description": "Describe the JSON format of software list",
+  "description": "The JSON format of software list",
   "$meta": {
     "summary": "file:schema/meta/software.md"
   },
@@ -12,11 +12,13 @@
   "definitions": {
     "software": {
       "type": "object",
-      "description": "A piece of software. Analogous to https://peptideatlas.org/tmp/mzML1.1.0.html#software.",
+      "description": "A piece of software. Analogous to https://peptideatlas.org/tmp/mzML1.1.0.html#software",
+      "required": ["id", "version", "parameters"],
       "properties": {
         "id": {
           "type": "string",
-          "description": "A unique identifier for this software, even amongst different versions of the same software."
+          "description": "A unique identifier for this software amongst all software in this file, even amongst different versions of the same software.",
+          "x-key-space": "software"
         },
         "version": {
           "type": "string",

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mzPeak file index JSON",
-  "description": "Describe the JSON format of the file index",
+  "description": "The JSON format of the file index",
   "required": ["files", "metadata"],
   "type": "object",
   "properties": {
@@ -11,14 +11,20 @@
       "description": "The files described in the index"
     },
     "metadata": {
+      "$ref": "#/definitions/metadata"
+    }
+  },
+  "definitions": {
+    "metadata": {
       "type": "object",
+      "description": "The file-level metadata for the mzPeak archive",
       "additionalProperties": true,
-      "$comment": "Deliberate deviations from the spec schema: (1) `version` is not in `required` — HUPO-PSI #17 is open and no current converter writes it (profile resolution warns instead); (2) the version pattern is anchored plain regex — the spec's ECMA named-group form `(?<major>...)` does not compile under Python `re`.",
+      "required": ["version", "instrument_configuration_list", "file_description", "cv_list", "run", "data_processing_method_list", "software_list"],
       "properties": {
         "version": {
           "type": "string",
           "description": "The mzPeak file format version, formatted as a semantic version",
-          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+          "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$"
         },
         "id": {
           "type": "string",
@@ -54,22 +60,25 @@
         },
         "imaging": {
           "type": "object",
-          "description": "Imaging metadata. An archive follows the Imaging profile when `is_imaging` is true.",
+          "description": "Imaging metadata. An archive follows the Imaging profile when `enabled` is true.",
           "properties": {
-            "is_imaging": {
+            "enabled": {
               "type": "boolean",
               "description": "True when the archive follows the Imaging profile."
+            },
+            "version": {
+              "type": "string",
+              "description": "The Imaging profile version, formatted as a semantic version",
+              "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$"
             }
           }
         }
       }
-    }
-  },
-  "definitions": {
+    },
     "file": {
       "type": "object",
       "description": "A single file in the mzPeak archive of a certain type",
-      "required": ["name", "entity_type", "data_kind"],
+      "required": ["name", "entity_type", "data_kind", "checksum"],
       "properties": {
         "name": {
           "type": "string",
@@ -82,10 +91,11 @@
             "chromatogram",
             "other",
             "proprietary",
-            "wavelength_spectrum"
+            "wavelength_spectrum",
+            "provenance"
           ],
           "$comment": "Controlled values are spelled with underscores, not spaces: `wavelength_spectrum`. A reader encountering a value outside the controlled list treats it as `other`, so this is intentionally not a closed `enum`.",
-          "description": "The things being described in one facet or another by this file"
+          "description": "The kind of entity being described in one facet or another by this file"
         },
         "data_kind": {
           "type": "string",
@@ -97,11 +107,13 @@
             "precursors",
             "selected_ions",
             "products",
+            "signature",
+            "sdrf",
             "other",
             "proprietary"
           ],
           "$comment": "Controlled values are spelled with underscores, not spaces: `data_arrays`, `selected_ions`. A reader encountering a value outside the controlled list treats it as `other`, so this is intentionally not a closed `enum`.",
-          "description": "The facet of the thing being described in this file"
+          "description": "The facet of the entity being described in this file"
         },
         "column_mapping": {
           "type": "array",
@@ -116,13 +128,14 @@
           "description": "A list of parameters describing the file stored in the mzPeak archive itself"
         },
         "checksum": {
-          "type": ["string", "null"],
-          "description": "The 128 byte SHA-512 hex digest of the entire file, excluding any ZIP-related headers or padding, rendered without byte separators and all alphabetic characters lowercase.",
+          "type": ["string"],
+          "description": "The 128 character SHA-512 hex digest of the entire file, excluding any ZIP-related headers or padding, rendered without byte separators and all alphabetic characters lowercase.",
           "examples": [
             "b3350bbd8ff55e3aca1f3e3b0e20da79b8ffcf7a8a0de1dad09b51fc7ad6c01dcd6179e76d7dd06a1a6d7162edd3e2d0be790b2b9bb35b7bd4113952b7fe665d",
             "44655c4a48320cb90ad366690857543e4882059730f6cc364d6500ff02c1b43b918364bbcae25d99c99c7b4366b0d184a7e2f50fea8632a0d44e90ccff03f46d",
             "314da0d112ed0cb150b140af703951f5c8ca4a08725c0bcc7bd5b58e9031f707767c3035debb3284e4e53fc1a4fff7592be132bc55394e284132bf223be507c4"
-          ]
+          ],
+          "pattern": "^[0-9a-f]{128}$"
         }
       }
     },
@@ -134,7 +147,13 @@
         "name": {
           "type": "string",
           "description": "The human-readable term name",
-          "examples": ["ms level", "filter string", "selected ion m/z", "collision energy", "scan window lower limit"]
+          "examples": [
+            "ms level",
+            "filter string",
+            "selected ion m/z",
+            "collision energy",
+            "scan window lower limit"
+          ]
         },
         "path": {
           "type": "string",
@@ -142,9 +161,9 @@
           "pattern": "^(([A-Za-z0-9_]+)(?:\\.([A-Za-z0-9_]+))*)$",
           "examples": [
             "ms_level",
-            "isolation_window.target_mz",
+            "isolation_window.isolation_window_target",
             "activation.collision_energy",
-            "scan_window.scan_window_lower_limit"
+            "scan_windows.scan_window_lower_limit"
           ]
         },
         "accession": {
@@ -156,12 +175,19 @@
         },
         "unit": {
           "type": ["string", "null"],
-          "default": null
+          "default": null,
+          "pattern": "\\S+:\\S+",
+          "format": "curie",
+          "description": "The unit that describes each value in this column. For instance, a column describing an m/z measurement would have the unit CURIE MS:1000040",
+          "examples": [
+            "MS:1000040",
+            "UO:0000028"
+          ]
         },
         "term_marker": {
           "type": "boolean",
           "default": false,
-          "description": "Whether this column is marks the presence/absence of a specific value-less controlled vocabulary term or subtree. When the column is a string, the value MUST be a CURIE for a child of this mapping's accession. When the column is boolean true when the term is present in the row, false or null otherwise."
+          "description": "Whether this column marks the presence/absence of a specific value-less controlled vocabulary term or subtree. If this flag is `true`, when the column is a string, the value **MUST** be a CURIE for a child of this mapping's accession. When the column is boolean true when the term is present in the row, `false` or null otherwise. If this flag is absent or `false`, the value of the column holds the value of the term."
         }
       }
     }

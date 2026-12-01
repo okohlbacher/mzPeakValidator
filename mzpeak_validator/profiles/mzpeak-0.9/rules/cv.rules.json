@@ -1,31 +1,54 @@
 {
-  "about": {
-    "file": "cv.rules.json",
-    "axis": "cv",
-    "purpose": "Controlled-vocabulary discipline on inflected column names of the form ${CV}_${ACCESSION}_${name} (e.g. MS_1000511_ms_level): the CV code must be one the profile pins, and the accession should resolve inside that pinned OBO snapshot. The same existence check for the CURIEs an archive writes as values (index params, column mappings, array indexes, term-marker and grid_type columns).",
-    "applies_to": "any table with inflected columns; rules below target the two metadata tables. cv_terms_exist applies to every archive.",
-    "how_to_amend": "WHICH CVs exist and which accessions are valid is fixed by the pinned OBO snapshots under cv/ (declared in profile.json 'artifacts'), NOT by these rules. To accept a new CV code, add its OBO as a cv artifact in profile.json. To check inflection on another table, copy a rule and change params.file. 'about'/'doc' are ignored by the engine.",
-    "primitives": {
-      "cv_inflection": "params: file (logical table name). The engine injects the set of pinned CV accessions. For each column whose leaf name matches ${CV}_${digits}_... (and any _unit_${CV}_${digits} suffix): unknown CV code -> error; known code but accession absent from the pinned OBO -> warning. The literal prefix 'ARROW_' is skipped (it is not a CV).",
-      "cv_list_consistency": "params: [files], [list]. The engine injects the profile's pinned CV versions. Gathers every CV code used in inflected columns (primary + unit accessions) across `files`; requires metadata.cv_list (at `list`) to declare each used code (spec: every referenced CV MUST be declared once in cv_list). Absent/empty cv_list, or a used-but-undeclared code -> error. Version policy: warn ONLY when a declared CV version is NEWER than the profile's pinned snapshot (the validator is behind -> update its bundled CVs); a same-or-older declared version does NOT warn (a plain version difference is not a problem).",
-      "cv_terms_exist": "no params. The engine injects the pinned CV accessions, the obsolete ones and the pinned versions. Gathers CURIEs from: every accession/unit key in mzpeak_index.json (column mappings, metadata params, files[].parameters); every JSON blob in a listed Parquet file's footer (array-index data_type/array_type/unit/transform, and accession/unit); outside --quick also the values of term_marker columns of string type and of every grid_type leaf in a Parquet schema (chunked-layout grid encoding). Each distinct CURIE whose prefix is a bundled CV (MS, UO, IMS, MZP) but which the pinned snapshot lacks or marks obsolete -> one finding naming the CV, the pinned version, the archive's declared version when different, and where it is written. Other prefixes are skipped. Inflected column names are cv_inflection's concern."
-    }
+ "about": {
+  "file": "cv.rules.json",
+  "axis": "cv",
+  "purpose": "Controlled-vocabulary declarations: every CV whose terms the archive writes is declared in metadata.cv_list, and written terms exist in the pinned snapshot of their vocabulary.",
+  "applies_to": "every archive. CURIEs are read from the index blocks the schemas define (not metadata.accession or metadata.id), the array index in each table's Parquet footer and, outside --quick, from string term-marker columns, grid_type and chunk_encoding columns, the auxiliary arrays' data_type / compression / unit and every param struct of the metadata tables (parameters lists at any depth, an auxiliary array's name).",
+  "spec_basis": "docs/conformance.md (Conformant archive: declare in metadata.cv_list every CV prefix used anywhere, with uri and version), docs/archive/cv_list.md. docs/archive/param.md (names).",
+  "primitives": {
+   "cv_list_consistency": "params: [list] (default metadata.cv_list). Error per CV prefix written but not declared, or declared only by entries with an empty uri or version; a warning instead when a cv_list entry no CURIE names carries the prefix as a word of its id / full_name / uri (the id SHOULD be the prefix, cv_list.md), or when the prefix has no bundled snapshot and the archive declares a CV that has none either (it may carry the prefix). A prefix whose term is a stanza of a declared bundled CV's file (PEFF, the NCIT stubs of PSI-MS) is declared with it. Info (about this validator) when a declared version is newer than the pinned snapshot.",
+   "cv_terms_exist": "no params. Warning per written CURIE of a pinned CV (MS, UO, IMS) that the snapshot lacks or marks obsolete; info instead for a term the snapshot lacks when the archive declares a newer release, and for a term it marks obsolete when the archive declares an older or incomparable release.",
+   "cv_uri_release": "params: [skip_in_imaging] (cv ids whose uri another rule checks in imaging archives; their version is still checked). Per metadata.cv_list entry with a string uri: empty uri or version (unless cv_list_consistency reports it: a used CV without a complete entry); a moving reference in the uri path (refs/heads/<name>, master, main, latest, HEAD); the unversioned OBO PURL; a release token (x.y.z or YYYY-MM-DD) in the path that is not the version.",
+   "param_names": "no params. Per (accession, written name) of a controlled parameter of the index metadata and, outside --quick, of the metadata tables' param structs: the name differs (case-insensitively) from the term's name in the pinned snapshot, OBO escapes decoded ('X\\!Tandem' is X!Tandem; the escaped spelling passes too). Info instead when the archive declares that CV at another version. Column mappings are not compared."
   },
-  "rules": [
-    {"id": "cv_inflection_spectra_metadata", "primitive": "cv_inflection", "severity": "error", "recovery": "none",
-     "doc": "Inflected columns in spectra_metadata (spectrum/scan/precursor/selected_ion facets) use a pinned CV code and a resolvable accession, INCLUDING unit accessions (_unit_${CV}_${ACC}). severity=error is the code-unknown case; an unresolved accession is downgraded to warning inside the primitive.",
-     "params": {"file": "spectra_metadata"}},
-
-    {"id": "cv_inflection_chromatograms_metadata", "primitive": "cv_inflection", "severity": "error", "recovery": "none",
-     "doc": "Same check for chromatograms_metadata when present (the primitive no-ops if the file is absent, so this is harmless on archives without chromatograms).",
-     "params": {"file": "chromatograms_metadata"}},
-
-    {"id": "cv_list_declared", "primitive": "cv_list_consistency", "severity": "error", "recovery": "none",
-     "doc": "metadata.cv_list declares every CV code the archive uses (spec MUST). Absent cv_list on a file that uses CV codes is an error. Version policy: a declared CV version that is NEWER than the profile's pinned snapshot -> warning (the validator is behind; update its bundled CVs); a same-or-older declared version is fine and does NOT warn. This validates the FILE's own declaration (vs cv_inflection, which checks resolvability against the profile's pinned CVs).",
-     "params": {"files": ["spectra_metadata", "chromatograms_metadata"], "list": "metadata.cv_list"}},
-
-    {"id": "cv_terms_exist", "primitive": "cv_terms_exist", "severity": "warning", "recovery": "none",
-     "doc": "Written accessions exist in their vocabulary: cv_list pins each CV to a fixed release (conformance.md), so a CURIE should name a term of it. Review 2026-09-30 A7: the timsTOF grid_type values MS:9999001/MS:9999002 are invented, not PSI-MS terms, and the validator passed them. Warning, not error: readers ignore unrecognised CV terms (conformance.md), and the check runs against the profile's one pinned snapshot per CV, which stands in for the release the archive declares (a term added between the two releases passes; one obsoleted after the declared release warns). Term-marker and grid_type VALUES are read outside --quick only.",
-     "params": {}}
-  ]
+  "how_to_amend": "Each rule instantiates a primitive of mzpeak_validator/core.py. The engine reads only id / primitive / severity / recovery / params / fix; 'about' and 'doc' are documentation."
+ },
+ "rules": [
+  {
+   "id": "cv_list_declared",
+   "primitive": "cv_list_consistency",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "metadata.cv_list declares every CV prefix the archive uses (conformance.md:25 \"Declare in metadata.cv_list every CV prefix used anywhere, with uri and version\"). CURIEs are read where the specification puts them: not metadata.accession, unknown metadata keys or footer keys other than the array index (conformance.md:30 \"Additional metadata keys are permitted\"). An undeclared prefix that a cv_list entry seems to declare under another id (the prefix is a word of its id, full_name or uri, and no CURIE uses its id) is a warning: cv_list.md:23 makes the id only a SHOULD (\"This SHOULD be the primary namespace identifier ... though there may be others\"). A used prefix needs an entry with a non-empty uri and version (\"with uri and version\"): an empty or blank one is an error here (their presence and string type are index_schema_valid's). A prefix whose term is a stanza of a declared bundled CV's file (PEFF, the NCIT stubs of psi-ms.obo) is declared with that CV (cv_list.md:23 \"though there may be others\"); an undeclared prefix without a bundled snapshot, in an archive that declares a CV without one (EFO, which imports NCBITaxon), is a warning, since the validator cannot tell whether that CV carries it. Prefixes with a bundled snapshot (MS, UO, IMS) keep the error. A declared version newer than the pinned snapshot is an info about the validator's bundled CV, not about the archive."
+  },
+  {
+   "id": "cv_terms_exist",
+   "primitive": "cv_terms_exist",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {},
+   "doc": "A written CURIE of MS, UO or IMS names a term of the pinned snapshot. Warning, not error: readers preserve CV terms they do not recognise (conformance.md), and one pinned snapshot stands in for the release the archive declares. Info instead where the declared release may differ: a term the pin lacks when the archive declares a newer release; a term the pin marks obsolete when it declares an older or incomparable one, in which the term may be live. PSI-MS obsoletes terms and never deletes them, so a term the pin lacks still warns for an older declared release."
+  },
+  {
+   "id": "cv_list_uri_fixed_release",
+   "primitive": "cv_uri_release",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "skip_in_imaging": [
+     "IMS"
+    ]
+   },
+   "doc": "cv_list.md:26 \"The URI SHOULD refer to a fixed version of controlled vocabulary\" (conformance.md:38-39, of a conformant writer: \"a uri that identifies a fixed release or snapshot and the matching version\"; the weaker reading is applied). Warns on an empty uri or version of an entry that cv_list_declared does not report (an unused entry, or a second entry beside a complete one), a uri naming a moving reference (a branch, latest, HEAD) or the unversioned OBO PURL, and a uri whose release token (x.y.z or YYYY-MM-DD) is not the declared version. Positive detection only: a uri that names a commit or no release at all is not judged. In imaging archives the IMS uri is imaging_ims_cv_pinned's; its version is still checked here."
+  },
+  {
+   "id": "param_name_matches_cv",
+   "primitive": "param_names",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {},
+   "doc": "param.md:14-15 \"Writers SHOULD write the name that the controlled vocabulary gives the term. Readers MUST NOT reject a parameter whose name differs.\" (param.md:37: \"If controlled, this SHOULD be the name from the source controlled vocabulary\"). Warning per (accession, written name) of a term of a pinned snapshot (MS, UO, IMS) whose name differs case-insensitively (the OBO name with its escapes decoded, OBO 1.2: MS:1001476 'X\\!Tandem' is X!Tandem; the escaped spelling passes too); JSON params of the index always, the metadata tables' param structs outside --quick. Column-mapping names label columns and are not compared. Info instead of the warning when metadata.cv_list declares that CV at a version other than the pinned one: the written name may be the declared release's (names change between releases, e.g. MS:1001910 'LTQ Orbitrap Elite' in 4.1.186), and the validator bundles one release."
+  }
+ ]
 }

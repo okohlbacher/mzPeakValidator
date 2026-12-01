@@ -1,0 +1,282 @@
+{
+ "about": {
+  "file": "advisory.rules.json",
+  "axis": "performance + writer conventions",
+  "purpose": "Checks that are NOT conformance errors: the row-group recommendations of parquet.md, and the consistency of the footer counters mzpeak-convert writes (<entity>_count, <entity>_data_point_count). The specification defines neither: the row-group advice is a warning (parquet.md:111-113 is a SHOULD), the footer counters are info (the specification is neutral on them, conformance.md:30 permits unknown metadata keys); an archive without these keys gets no finding.",
+  "applies_to": "tables that carry the footer keys; the chunked data tables for the row-group hint.",
+  "primitives": {
+   "parquet_row_group_health": "params: [max_bytes] (default 500000000). Per signal table (data_arrays and peaks of every entity type): row groups holding more than max_bytes of uncompressed data (any number of row groups, one info finding per table); an entity whose rows span two row groups (row-group statistics of the entity index; the rule's severity).",
+   "footer_count_equals_rows": "params: file, footer_key, one of count_column (non-null entries) | distinct_column (distinct non-null values) | max_index_column (largest value + 1, 0 when empty). An absent key is no finding; a value that is no integer is one.",
+   "footer_count_implies_rows": "params: file, footer_keys. A present counter is 0 exactly when the table has no rows; a value that is no integer is a finding.",
+   "footer_equals_points_in_file": "params: file, footer_key, entity. Counter == points stored in this table (point layout: rows; chunked: summed lengths of a per-point list column, outside --quick)."
+  },
+  "how_to_amend": "Each rule instantiates a primitive of mzpeak_validator/core.py. The engine reads only id / primitive / severity / recovery / params / fix; 'about' and 'doc' are documentation."
+ },
+ "rules": [
+  {
+   "id": "row_groups_fit_entities",
+   "primitive": "parquet_row_group_health",
+   "severity": "warning",
+   "recovery": "normalize",
+   "params": {
+    "max_bytes": 500000000
+   },
+   "doc": "parquet.md:89-98 (Recommendations): \"The row group size limits in terms of raw bytes provide an upper bound\" — \"1 million rows per row group or 500 MB of data per row group\": a row group of a signal table above 500 MB (500,000,000 bytes), in a table of any number of row groups, is info: the guidance is lowercase prose, not a keyword (conventions.md); parquet.md:111-113: \"the writer SHOULD write each row with the same entity index to the same row group\". Advisory: the size an info finding, the split entity a warning."
+  },
+  {
+   "id": "spectrum_count_agreement",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_metadata",
+    "footer_key": "spectrum_count",
+    "count_column": "index"
+   },
+   "doc": "Footer spectrum_count of spectra_metadata, when present, equals its number of entities.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_data_footer_implies_rows",
+   "primitive": "footer_count_implies_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_data",
+    "footer_keys": [
+     "spectrum_count",
+     "spectrum_data_point_count"
+    ]
+   },
+   "doc": "Footer counters of spectra_data, when present, are 0 exactly when the table has no rows.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_data_count_max_index_point",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_data",
+    "footer_key": "spectrum_count",
+    "max_index_column": "point.spectrum_index"
+   },
+   "doc": "Footer spectrum_count of spectra_data, when present, is one past the largest spectrum_index with a row in the table (point layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_data_count_max_index_chunk",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_data",
+    "footer_key": "spectrum_count",
+    "max_index_column": "chunk.spectrum_index"
+   },
+   "doc": "Footer spectrum_count of spectra_data, when present, is one past the largest spectrum_index with a row in the table (chunk layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_data_points_in_file",
+   "primitive": "footer_equals_points_in_file",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_data",
+    "footer_key": "spectrum_data_point_count",
+    "entity": "spectrum"
+   },
+   "doc": "Footer spectrum_data_point_count of spectra_data, when present, equals the points stored in this table.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_peaks_footer_implies_rows",
+   "primitive": "footer_count_implies_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_peaks",
+    "footer_keys": [
+     "spectrum_count",
+     "spectrum_data_point_count"
+    ]
+   },
+   "doc": "Footer counters of spectra_peaks, when present, are 0 exactly when the table has no rows.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_peaks_count_max_index_point",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_peaks",
+    "footer_key": "spectrum_count",
+    "max_index_column": "point.spectrum_index"
+   },
+   "doc": "Footer spectrum_count of spectra_peaks, when present, is one past the largest spectrum_index with a row in the table (point layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_peaks_count_max_index_chunk",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_peaks",
+    "footer_key": "spectrum_count",
+    "max_index_column": "chunk.spectrum_index"
+   },
+   "doc": "Footer spectrum_count of spectra_peaks, when present, is one past the largest spectrum_index with a row in the table (chunk layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "spectra_peaks_points_in_file",
+   "primitive": "footer_equals_points_in_file",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "spectra_peaks",
+    "footer_key": "spectrum_data_point_count",
+    "entity": "spectrum"
+   },
+   "doc": "Footer spectrum_data_point_count of spectra_peaks, when present, equals the points stored in this table.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "chromatogram_count_agreement",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "chromatograms_metadata",
+    "footer_key": "chromatogram_count",
+    "count_column": "index"
+   },
+   "doc": "Footer chromatogram_count of chromatograms_metadata, when present, equals its number of entities.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "chromatograms_data_footer_implies_rows",
+   "primitive": "footer_count_implies_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "chromatograms_data",
+    "footer_keys": [
+     "chromatogram_count",
+     "chromatogram_data_point_count"
+    ]
+   },
+   "doc": "Footer counters of chromatograms_data, when present, are 0 exactly when the table has no rows.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "chromatograms_data_count_max_index_point",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "chromatograms_data",
+    "footer_key": "chromatogram_count",
+    "max_index_column": "point.chromatogram_index"
+   },
+   "doc": "Footer chromatogram_count of chromatograms_data, when present, is one past the largest chromatogram_index with a row in the table (point layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "chromatograms_data_count_max_index_chunk",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "chromatograms_data",
+    "footer_key": "chromatogram_count",
+    "max_index_column": "chunk.chromatogram_index"
+   },
+   "doc": "Footer chromatogram_count of chromatograms_data, when present, is one past the largest chromatogram_index with a row in the table (chunk layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "chromatograms_data_points_in_file",
+   "primitive": "footer_equals_points_in_file",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "chromatograms_data",
+    "footer_key": "chromatogram_data_point_count",
+    "entity": "chromatogram"
+   },
+   "doc": "Footer chromatogram_data_point_count of chromatograms_data, when present, equals the points stored in this table.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "wavelength_spectrum_count_agreement",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "wavelength_spectra_metadata",
+    "footer_key": "wavelength_spectrum_count",
+    "count_column": "index"
+   },
+   "doc": "Footer wavelength_spectrum_count of wavelength_spectra_metadata, when present, equals its number of entities.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "wavelength_spectra_data_footer_implies_rows",
+   "primitive": "footer_count_implies_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "wavelength_spectra_data",
+    "footer_keys": [
+     "wavelength_spectrum_count",
+     "wavelength_spectrum_data_point_count"
+    ]
+   },
+   "doc": "Footer counters of wavelength_spectra_data, when present, are 0 exactly when the table has no rows.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "wavelength_spectra_data_count_max_index_point",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "wavelength_spectra_data",
+    "footer_key": "wavelength_spectrum_count",
+    "max_index_column": "point.wavelength_spectrum_index"
+   },
+   "doc": "Footer wavelength_spectrum_count of wavelength_spectra_data, when present, is one past the largest wavelength_spectrum_index with a row in the table (point layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "wavelength_spectra_data_count_max_index_chunk",
+   "primitive": "footer_count_equals_rows",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "wavelength_spectra_data",
+    "footer_key": "wavelength_spectrum_count",
+    "max_index_column": "chunk.wavelength_spectrum_index"
+   },
+   "doc": "Footer wavelength_spectrum_count of wavelength_spectra_data, when present, is one past the largest wavelength_spectrum_index with a row in the table (chunk layout).",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  },
+  {
+   "id": "wavelength_spectra_data_points_in_file",
+   "primitive": "footer_equals_points_in_file",
+   "severity": "info",
+   "recovery": "rederive",
+   "params": {
+    "file": "wavelength_spectra_data",
+    "footer_key": "wavelength_spectrum_data_point_count",
+    "entity": "wavelength_spectrum"
+   },
+   "doc": "Footer wavelength_spectrum_data_point_count of wavelength_spectra_data, when present, equals the points stored in this table.",
+   "fix": "Advisory, not conformance: the specification defines no footer counters. This is a convention of the reference writer (mzpeak-convert) that footer-planned readers rely on."
+  }
+ ]
+}

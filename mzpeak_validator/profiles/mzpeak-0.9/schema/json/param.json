@@ -1,13 +1,16 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mzPeak metadata JSON parameter",
-  "description": "Describe the JSON format of controlled vocabulary or user-defined parameters.",
+  "description": "The JSON format of controlled vocabulary or user-defined parameters.",
+  "$meta": {
+    "summary": "file:schema/meta/params.md"
+  },
   "required": ["name"],
   "type": "object",
   "properties": {
     "name": {
       "type": "string",
-      "description": "The name of the parameter. If controlled, this should be the name from the source controlled vocabulary.",
+      "description": "The name of the parameter. If controlled, this **SHOULD** be the name from the source controlled vocabulary.",
       "examples": ["Q Exactive", "SHA-1", "MSn spectrum"]
     },
     "accession": {
@@ -19,8 +22,8 @@
       "default": null
     },
     "value": {
-      "type": ["number", "string", "boolean", "null"],
-      "description": "The value for this parameter, if any. This may be omitted if null",
+      "type": ["number", "integer", "string", "boolean", "null", "array"],
+      "description": "The value for this parameter, if any. This **MAY** be omitted if null",
       "default": null
     },
     "unit": {

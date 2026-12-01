@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mzpeak-validator"
-version = "0.9.25"
+version = "0.10.0"
 description = "Language-independent-by-design validator for the HUPO-PSI mzPeak mass-spectrometry format."
 readme = "README.md"
 requires-python = ">=3.9"  # 3.14 verified; floor kept at 3.9 for breadth
@@ -40,7 +40,6 @@ mzpeak_validator = [
   "profiles/*/cv/*",                 # pinned OBO snapshots (*.obo, *.obo.gz)
   "profiles/*/cv_mapping/*.json",    # bundled PSI CvMapping rule sets (semantic validation)
   "profiles/*/rules/*.json",         # declarative rule instances
-  "profiles/*/schema/*.json",        # top-level index schema
   "profiles/*/schema/tables/*.json", # per-table column specs
   "profiles/*/schema/json/*.json",   # draft-07 schemas for json_schema rules
 ]

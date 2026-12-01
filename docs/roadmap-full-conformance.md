@@ -1,159 +1,28 @@
-# Roadmap — full mzPeak conformance coverage
+# Conformance coverage — status and open items
 
-**Status:** in progress · **Date:** 2026-06-09 · **Basis:** the synthesized adversarial review (codex + vibe + internal red-team) against the current spec at `HUPO-PSI/mzPeak-specification`.
+**Date:** 2026-11-30 · **Basis:** mzPeak 0.9 Draft 6 (`HUPO-PSI/mzPeak-specification` @ `cf1db41`), reviewed chapter by chapter against the validator.
 
-> **Progress (2026-06-16): Phases 0, 1, 2 (CV placement, facet + JSON-metadata), 3 (chunk layout), 4 (chromatograms), 5 (counts + FKs), and 6 (container MUSTs) DONE** — catalog `1.3 → 1.10`.
-> - **1.4** — re-pinned to the current spec, bundled its JSON Schemas, fixed the `metadata.version` path bug, added
->   `json_schema` (index + footer-blob + array-index validation), `grouped_count_equals` (per-spectrum counts), and
->   the missing precursor/selected_ion FKs.
-> - **1.5–1.6** — `cv_list_consistency` (cv_list completeness + CV-CURIE resolution; direction-aware version warning
->   that fires only when a file declares a CV *newer* than the pinned snapshot). Bundled CVs refreshed to PSI-MS 4.1.254.
-> - **1.7** — `parquet_row_group_health` (advisory perf warning: a chunked data facet in one monolithic row group).
-> - **1.8** — `cv_mapping` (CV term-**placement** via the PSI CvMapping model — the spec's own `table_rules.json` bundled
->   verbatim; MUST/SHOULD + AND/OR/XOR + `allow_children` + cardinality; Phase-1 maps `/spectrum` + selected-ions at
->   warning severity) + finding-level `fix` tips. See [cv-mapping-design.md](cv-mapping-design.md). (The planned name `cv_placement` shipped as `cv_mapping`.)
-> - **1.9** — `cv_mapping_json` wires the bundled `semantic_rules.json`: CV placement over the JSON index metadata
->   params (file_description.contents, instrument-config ionization/analyzer/detector type, software, data_processing),
->   via a JSON path walker; advisory. Plus a `chromatograms_metadata` column schema + `columns_chromatograms_metadata`
->   structural rule (closes a blind spot 3 rules already assumed; verified 0 errors across all corpus chromatogram files).
->
-> - **1.10** — Phase 3 chunk layout: `chunk_columns` (companion-column completeness of a chunked facet),
->   `chunk_bounds` (per-group `start<=end` + non-overlapping ascending chunks — advisory, since real numpress files
->   carry an occasional converter `mz_chunk_end=0` glitch, found in 47 corpus files), `aux_arrays` (count vs list
->   length). Phase 6 container MUSTs: `zip_stored` (members uncompressed — 0 violations), `column_order` (key column
->   first — advisory). Phase 4 chromatograms: column schema + `data_kind_has_facet_chromatograms` + `chrom_point_fk_data`.
->
-> Full 539-file corpus re-validated at max sensitivity after each phase: **537 PASS / 2 FAIL**, the 2 FAIL unchanged
-> (pre-existing converter metadata gaps). Every new error-level rule adds **zero** errors; the advisory rules
-> (`chunk_bounds`, placement, row-group) surface real converter-side issues as warnings.
-> **Remaining:** Phase 2c (data-array CV terms via an `spectrum_array_index` resolver; MAY inverse-check; promote
-> calibrated MUSTs — `chunk_bounds`, the placement axes — to error once the converter glitches are fixed),
-> Phase 3b (`parquet_page_index` once pyarrow exposes the offset index reliably), Phase 4b (wavelength/EMR spectra —
-> no corpus file yet), Phase 5b aggregate recompute (base-peak/TIC — needs numpress decode + tolerances),
-> Phase 8 (auto-repair). The straightforward, corpus-safe coverage is now largely landed.
+## Covered
 
-**Goal:** close the validator from "point-layout structural/numeric/FK + shallow CV resolvability" to **full mzPeak conformance** — every entity type, both signal layouts, the JSON index + footer metadata, and semantic CV validation.
+| Specification | Rules |
+|---|---|
+| `conformance.md`: minimum archive, conformant archive, syntactic and semantic validation, basic integrity | `index_files_present`, `members_listed`, `index_schema_valid`, `cv_list_declared`, `array_index_valid`, `entity_keys`, `signal_arrays_ordered`, `parquet_page_index`, `member_checksum_sha512` |
+| the four checks a validator must perform programmatically (layout family, time in minutes, page index, CURIE ancestry) | `array_index_valid`, `column_mapping_valid`, `parquet_page_index` |
+| `container.md`, `parquet.md` | `members_stored`, `zip_member_flags`, `parquet_page_index`; encrypted Parquet accepted; `row_groups_fit_entities` (advisory: the entity split a warning, the size guidance info) |
+| `index-file.md`, the JSON Schemas, format versioning | `index_schema_valid`, `id_references`, `step_order`, `column_mapping_valid`, `entity_kind_prefix`, `wavelength_files_without_spectra`, profile resolution (a newer minor version relaxes the `opt_` / mapping findings to warnings) |
+| `cv_list.md`, `param.md`, `file_description.md`, `software.md`, `sample.md`, `instrument_configuration.md` (SHOULDs; see Open 3 for those without a rule) | `cv_list_uri_fixed_release`, `param_name_matches_cv`, `custom_software_named` (the value of a present `MS:1000799`), `sdrf_sample_names`, `cv_term_placement_prose` (source-file checksum term, nativeID format), `sourcefile_checksum_value`, `derived_source_files_listed` (CV terms only), `instrument_multi_analyzer_configurations` |
+| `metadata-tables.md`, `spectra.md`, `chromatograms.md`, `wavelength-spectra.md` | `key_column_first`, `columns_*`, `entity_keys`, the foreign keys into the index, `per_*_data_points`, `per_spectrum_peaks`, `parameter_not_in_column_and_list` (every `parameters` list), `centroids_in_peaks_table`, `spectrum_representation_every_row`, `msn_precursor_chain` (links that exist, null links included; the MS level of a null link only where every row states one), `cv_term_placement_tables`; SHOULDs: `*_index_time_sorted`, `*_time_from_scans`, `*scan_windows_empty_list`, `secondary_index_sequence`, `precursor_ms_level_when_unlinked`, `precursors_descending_ms_level`, `selected_ion_index_on_co_isolation`, `faims_ramp_scans`, `defined_column_values`, `external_spectrum_usi`, `precursor_id_matches_index`, `ion_mobility_frame_representation`; heuristic: `ion_mobility_values_without_dimension` (spectra.md:209 MUST, whose condition the archive does not record) |
+| `signal-data.md`, `point-layout.md`, `chunked-layout.md`, `auxiliary-arrays.md` | `array_index_valid`, `signal_arrays_ordered`, `chunk_contents` (every chunk encoding decoded), `chunk_transform_columns`, `signal_array_conventions`, `aux_arrays_*` |
+| `profiles/imaging.md` | the six `imaging_*` rules |
+| `provenance.md`, signature table schema | `columns_provenance_signature`, `provenance_table_structure`, `provenance_signatures` (CMS structure, Digest Process) |
+| `schema/table_rules.json`, `schema/semantic_rules.json` | `cv_term_placement_tables`, `cv_term_placement_metadata`, `cv_term_placement_prose` |
 
-## Principles (unchanged)
+## Open
 
-- **Rules are data.** New checks = new *primitive(s)* in `core.py` + rule instances in `profiles/<id>/rules/*.rules.json`. The engine stays a thin catalog.
-- **Catalog versioning.** Each phase bumps `CATALOG_VERSION` **and** the profile's `rule_primitive_catalog` together. Currently **1.3**; phases below take it to **2.x**.
-- **Every phase ships:** new primitive(s) + rules + `about`/`doc` + fixtures (a fail case per new rule, plus a pass case) + regenerated `docs/profiles/<id>.md`, with `smoke_test.py` green.
-- **No network at validate time.** All schemas + CV snapshots are bundled in the profile.
-- **Self-gating.** Every primitive no-ops when its target is absent, so partial archives validate cleanly.
-
-## Phase overview
-
-| Phase | Theme | New primitives | Gaps closed | Effort | Depends on |
-|---|---|---|---|---|---|
-| **0** | Foundation & spec re-pin | — | version-path bug; stale pin | S | — |
-| **1** | JSON-Schema validation | `json_schema` | index + all footer metadata blobs; array-index structure | M | 0 |
-| **2** | CV depth | `cv_list_consistency`, `cv_curies_resolve`, `cv_required`, `cv_placement` | the entire CV axis (Q3) | L | 0,1 |
-| **3** | Layout completeness | `chunk_bounds`, `chunk_columns`, `aux_arrays` | chunked/numpress; auxiliary arrays | M | 0 |
-| **4** | Entity coverage | (reuse + `data_kind_facet` params) | chromatograms; wavelength/EMR | M | 0,1 |
-| **5** | Integrity & aggregates | `grouped_count_equals`, `aggregate_matches` | per-spectrum counts; missing FKs; declared aggregates | M | — |
-| **6** | Container & Parquet MUSTs | `zip_stored`, `parquet_page_index`, `column_order` | uncompressed members; page index; index-first; index MUST | S–M | — |
-| **7** | Definition-quality cleanup | — | rule/doc/severity/recovery misalignments | S | folds into 1–6 |
-| **8** | Auto-repair (separate track) | — (`repair` mode) | the design-doc §4 promise | L | 1–6 |
-
-Effort: S ≈ ½–1 day, M ≈ 2–4 days, L ≈ 1–2 weeks.
-
----
-
-## Phase 0 — Foundation & spec re-pin (prerequisite)
-
-The spec moved to `HUPO-PSI/mzPeak-specification`; `cv_list`/`version`/`scan_settings_list` are now normative; the schema files are byte-identical to `d1aaaf84` but the prose evolved.
-
-- **Re-pin** `profile.json`: point `mzpeak_spec` at the spec-repo commit; refresh the now-stale `note`.
-- **Bundle the spec's JSON Schemas** under `profiles/mzpeak-0.9/schema/json/`: `mzpeak_index`, `cv_list`, `file_description`, `instrument_configuration`, `software`, `sample`, `data_processing`, `scan_settings_list`, `ms_run`, `array_index`, `auxiliary_array`, `param`. Register each as a `json-schema` artifact.
-- **Refresh CV snapshots** to the versions the spec example declares (MS 4.1.248, UO 2026-01-16) and record them.
-- **Fix the version-path bug:** `declared_version()` reads `metadata.format.version`; the spec uses **`metadata.version`**. Read `metadata.version` (accept the legacy path as fallback). This stops the always-on "defaulted to latest" warning for compliant files and makes version→profile selection actually work.
-- *No catalog bump* (no new primitive). Smoke stays green.
-
-## Phase 1 — JSON-Schema validation  → catalog **1.4**
-
-The largest single coverage win: the whole JSON/metadata axis is currently unenforced.
-
-- **Dependency:** add `jsonschema` (pure-Python, offline) to `pyproject.toml`.
-- **Primitive `json_schema`** — validate a JSON document against a bundled schema. Params: `source` (`index` | a footer KV key like `file_description`), `file` (for footer sources), `schema` (artifact id). DATA_SCAN: no (cheap).
-- **Rules:**
-  - `index_schema_valid` — `mzpeak_index.json` vs `mzpeak_index` schema.
-  - `metadata_<blob>_valid` — each footer KV blob (`cv_list`, `file_description`, `instrument_configuration_list`, `software_list`, `sample_list`, `data_processing_method_list`, `scan_settings_list`, `run`) vs its schema, on `spectra_metadata` (and where present, `chromatograms_metadata`).
-  - `array_index_valid` — `spectrum_array_index` / `chromatogram_array_index` vs `array_index` schema.
-- **Fixtures:** malformed index; malformed `file_description`; malformed array index; valid passes.
-- Closes review gaps **#1, #3 (structure), cv_list structural**.
-
-## Phase 2 — CV depth  → catalog **1.5**
-
-The weakest axis. Build it in sub-steps so value lands early.
-
-- **2a `cv_list_consistency`** — read `metadata.cv_list`; require it present; every CV **code** used in any inflected column ∈ `cv_list`; each entry has `id`/`uri`/`version`; **warn** if a declared version ≠ the pinned snapshot. (Decouples CV checking from the *profile's* CVs → checks the *file's* declaration.)
-- **2b `cv_curies_resolve`** — resolve **all** CURIEs, not just inflected column *names*: the `_unit_${UCV}_${UACC}` unit suffixes, accessions inside `parameters` lists, `array_index` entries, and footer-metadata param accessions. Unknown code → error; unresolved/obsolete accession → warning (with `replaced_by` when the OBO provides it).
-- **2c `cv_required`** — required CV terms per entity (e.g. a spectrum MUST carry `ms_level`, `spectrum_representation`), driven by a declarative `required-terms` table in the profile. Cheap, high value.
-- **2d `cv_placement`** — PSI-CvMapping-style: each inflected accession must be allowed in its context (facet/column), with cardinality. Driven by a `cv_mapping.json` table in the profile (authored from the spec's per-facet term lists). The deepest item; can ship after 2a–2c.
-- *(Deferred to a 2.x point release):* value-type (`has_value_type`) and unit-appropriateness, which need parsing OBO `relationship`/`xref` — heavier OBO modelling.
-- **Fixtures:** code-not-in-cv_list; unresolved unit; missing required term; mis-placed term.
-- Closes the whole **Q3** list.
-
-## Phase 3 — Layout completeness (chunked/numpress + auxiliary)  → catalog **1.6**
-
-- **`chunk_columns`** — a chunked signal file has `chunk_start`/`chunk_end`/`chunk_encoding`/`mz_chunk_values` (+ numpress byte columns) **exactly once**, entity-index column first, correct logical types.
-- **`chunk_bounds`** — within each `chunk.spectrum_index`: `chunk_start ≤ chunk_end`, chunks **non-overlapping and ascending** (the chunked analog of `grouped_monotonic`). DATA_SCAN.
-- **`aux_arrays`** — `*.auxiliary_arrays` structure vs `auxiliary_array` schema; `number_of_auxiliary_arrays` matches the list length; declared compression/data-type are recognised.
-- **Fixtures:** overlapping chunks; missing `chunk_end`; wrong aux-array count.
-- Closes gaps **#2, #8(aux)**. Removes the numpress/chunked blind spot (a large fraction of real files).
-
-## Phase 4 — Entity coverage (chromatograms + wavelength/EMR)  → catalog **1.7**
-
-Mostly *new rule instances over existing primitives* + column schemas.
-
-- **Column schemas:** `chromatograms_metadata/.data`, `wavelength_spectra_metadata/.data` under `schema/tables/`.
-- **Extend `data_kind_facet`** params to also gate `chromatogram` and `wavelength spectrum` entity types (fixes the over-narrow scope).
-- **New rule instances** (reusing `columns_present`, `foreign_key`, `index_contiguous`, `grouped_monotonic`, `cv_inflection`): chromatogram `index` contiguity, `point.chromatogram_index → chromatogram.index` FK, time monotonic; wavelength equivalents.
-- **Fixtures:** broken chromatogram FK; non-monotonic chromatogram time.
-- Closes **#4, #5(entities)** and the `data_kind_facet` definition issue.
-
-## Phase 5 — Integrity & aggregates (silent-corruption catchers)  → catalog **1.8**
-
-The checks the validator is uniquely positioned to provide.
-
-- **`grouped_count_equals`** — group the signal table by `spectrum_index`; each group's row count must equal that spectrum's declared `number_of_data_points` (point/`spectra_data`) / `number_of_peaks` (`spectra_peaks`). Stronger than the global `data_points_sum`; adds the missing peaks analog.
-- **`aggregate_matches`** — recompute per-spectrum aggregates from the data and compare to declared, within tolerance: base-peak m/z (`MS:1000504`) & intensity (`MS:1000505`), TIC (`MS:1000285`), lowest/highest observed m/z (`MS:1000528`/`MS:1000527`). recovery `recompute`.
-- **Missing FKs** (rule instances on `foreign_key`): `precursor.precursor_index`, `selected_ion.precursor_index` → `spectrum.index`; imaging `spectrum.pixel_index → pixel.index`.
-- **Fixtures:** per-spectrum count off-by-one; fabricated TIC; dangling `precursor_index`.
-- Closes **#5(FKs), #6, #7**.
-
-## Phase 6 — Container & Parquet-level MUSTs  → catalog **1.9**
-
-- **`zip_stored`** — ZIP members **MUST** be stored uncompressed (read `ZipInfo.compress_type`); currently only a zip-bomb ratio guard exists.
-- **`parquet_page_index`** — writers **MUST** write the Parquet page index (inspect column-chunk offset/column index presence).
-- **`column_order`** — entity-index / FK columns **MUST** be the first column of their facet.
-- **Promote `spectrum_index_contiguous` to `error`** (spec: `index` MUST increment by 1) — or make severity profile-configurable.
-- **Fixtures:** a deflate-compressed member; index column not first.
-- Closes **#8(container/page/order)** and the severity-vs-MUST issue.
-
-## Phase 7 — Definition-quality cleanups (fold into 1–6)
-
-Small, do alongside the relevant phase: `columns_present` rule-level `recovery` vs the per-finding `rederive` it emits; `columns_spectra_data` optionality overclaim (require the point columns when a `point` facet exists); `index_files_present` recovery class for missing/unopenable files; `imaging_coordinates` integer-type check (a `1.5` coordinate currently passes); make every `severity` declaration match the level the primitive actually emits.
-
-## Phase 8 — Auto-repair (`repair --safe`) — separate track
-
-The design-doc §4 promise: a paired repair mode that applies the **lossless** recovery classes (`rebuild`/`recompute`/`rederive`/`reorder_pair`), emits a new archive + change log, and records each repair as a CV-described `data_processing` step. Orthogonal to validation coverage; do after the rule set is broad enough to drive it.
-
----
-
-## New-primitive summary (catalog 1.3 → 2.0)
-
-`json_schema` · `cv_list_consistency` · `cv_curies_resolve` · `cv_required` · `cv_placement` · `chunk_columns` · `chunk_bounds` · `aux_arrays` · `grouped_count_equals` · `aggregate_matches` · `zip_stored` · `parquet_page_index` · `column_order` (13 new → ~28 total). Declare **catalog 2.0** once all land.
-
-## Dependencies, risks, decisions
-
-- **New runtime dep:** `jsonschema` (Phase 1). Pure-Python, offline — acceptable. Everything else is stdlib + pyarrow/numpy.
-- **CvMapping authoring (2d):** the per-context allowed-term tables must be authored from the spec's facet term lists; this is content work, not just code. Front-load 2a–2c (cheap, high value) and treat 2d as its own deliverable.
-- **Tolerances (Phase 5):** floating aggregates need declared per-axis tolerances (mirror the converter's `tolerance.rs` / the design's L2 bounds) to avoid false positives.
-- **Profile strategy:** keep the profile id `mzpeak-0.9` (spec example still says `"version": "0.9.0"`) but re-pin its source and bundle the new schemas. If the spec cuts a numbered release, fork `mzpeak-1.0`.
-- **Corpus:** the 207-file pwiz/zenodo corpus already gives breadth; each new rule still needs a *deliberately-broken* fixture (the cross-language verdict gate).
-
-## Suggested sequencing (value-first)
-
-**0 → 1 → 5 → 2 → 3 → 4 → 6 → 8.** Phase 0 unblocks; Phase 1 buys the whole metadata axis cheaply; Phase 5 adds the high-value corruption catchers with no new deps; Phase 2 is the deepest (CV) and benefits from 1's schema plumbing; 3/4/6 fill remaining breadth; 8 is the separate repair track.
+1. **Provenance verification.** Signature values, certificates and chains of trust (needs roots of trust; it is verification, not format validation). The CMS structure and the digests are checked, and derived data that adds a file refers to the last glob node. Not checked either: the ECDSA curve (needs the certificate's key), unsigned attributes, signing-time, the verifier's derived-data steps (a content-identifier superseded by a later row, provenance.md:194-196; a replacement's content-reference matched against the original signer, :236-242).
+2. **Term placement per row.** `cv_mapping` judges a table; per row only the spectrum representation (`spectrum_representation_every_row`).
+3. **SHOULD-level statements without a rule.** Wavelength scan windows in nanometres (wavelength-spectra.md:98-99; the pda_uv samples write m/z). The run populated "with as much information as possible" (ms_run.md:13-16): whether a start time was known cannot be checked, `null` is the schema's own "unknown", and ms_run.md:35 forces `null` where the source has no UTC offset (10 of the 17 Draft-6 samples). Software that is not in the CV named with `MS:1000799` (software.md:11-12: only the value of a present `MS:1000799` is checked). Not machine-checkable: the simulator parameter file as source file (schema/meta/file_description.md:13); derived files as source files beyond the CV terms of the processing steps (file_description.md:17).
+4. **Smaller gaps.** MS-Numpress linear declared together with null marking (MS:1003902), which chunked-layout.md:244-245 calls incompatible; a CURIE of a shape the validator's CURIE pattern does not match (two colons, a leading digit, a slash in the local part) is not read for `cv_list_declared`; a non-CURIE `unit` of an auxiliary array; NaN inside the array-index JSON; an `imaging_grid` unit the pinned UO lacks is an error, not "unverifiable"; remote mode reads ZIP archives only (an unpacked prefix ends with exit 2); the uint64 width of `scan_index`, `precursor_index`, `selected_ion_index` and `product_index` (spectra.md:192, :261, :311, :339) is not checked — any integer passes, while the provenance table's integer columns warn when not uint64.
+5. **Auto-repair** (design doc §4) and **profile content-addressing** (`sha256` in `profile.json`).
+6. **Engine.** Damaged data pages give one "could not read" finding per reading rule, not one per member; where the footer counts nulls in the axis, `signal_arrays_ordered` reads the entity index and axis a second time for null marking. Full validation of the 4.9 GB MS-Numpress CK1 archive takes about 100 s at 2.4 GB peak memory, about 95% of it the chunk scan (most of that decoding the Numpress bytes, the rest reading the chunk table); the 4.3 GB delta-encoded copy takes 34 s at 4.1 GB (`--quick` reads footers only).
+7. **Spec questions to raise with the authors.** Both readings accepted, no error on either: the grid parameter order (chunked-layout.md:350 "[b, a, c]" with a = intercept vs the MS:1003824 / MS:1003825 definitions); the glob-node Digest Process (provenance.md); signature-algorithm parameters "MUST be absent" vs "absent or empty"; chromatogram precursor / selected-ion MUST terms (chromatograms.md:85, :105 vs `schema/table_rules.json`); spectrum precursor isolation-window attributes (spectra.md:267 MUST supply children of `MS:1000792` vs `table_rules.json` `precursor_isolationwindow_may` MAY; :269 allows an absent window). The lenient reading only: the wavelength scans columns (wavelength-spectra.md:83-109 lists a subset of the spectrum scan attributes, without "e.g."): the five it leaves out are accepted, while `spectrum_reference`, `ion_mobility_value` / `_type` and `position_*` need `opt_` and a mapping — errors, which the pda_uv samples get.

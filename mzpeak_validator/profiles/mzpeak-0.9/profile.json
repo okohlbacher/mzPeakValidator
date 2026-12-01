@@ -2,29 +2,30 @@
  "profile_id": "mzpeak-0.9",
  "mzpeak_spec": {
   "version": "0.9",
-  "commit": "840ba4ab56cf075af22b9493a6af5f8e464763dd",
+  "draft": "Draft 6",
+  "commit": "cf1db4162920b1109f8707ad3b804d870779e280",
   "url": "https://github.com/HUPO-PSI/mzPeak-specification",
-  "note": "Keyed to the current spec (HUPO-PSI/mzPeak-specification; ref impl HUPO-PSI/mzPeak @ 29e59b24). Bundles the spec's JSON Schemas under schema/json/. Pre-1.0: the spec example still declares version 0.9.0."
+  "note": "Keyed to HUPO-PSI/mzPeak-specification 'Version 0.9 - Draft 6'. schema/json/ and cv_mapping/{table_rules,semantic_rules,cv_mapping_rule.schema}.json are the spec's schema/ files at that commit, byte for byte."
  },
- "rule_primitive_catalog": "1.19",
+ "rule_primitive_catalog": "1.22",
  "extends": null,
  "severity_model": "hard-errors-nondemotable",
  "conformance_axes": [
   "well-formed",
   "schema",
-  "numeric",
   "index",
+  "integrity",
+  "numeric",
   "cv",
   "cv-placement",
-  "integrity",
   "imaging",
-  "performance"
+  "advisory"
  ],
  "artifacts": [
   {
    "role": "cv",
    "id": "MS",
-   "version": "4.1.257",
+   "version": "4.2.18",
    "path": "cv/psi-ms.obo.gz",
    "sha256": null
   },
@@ -40,13 +41,6 @@
    "id": "UO",
    "version": "2026-01-16",
    "path": "cv/uo.obo",
-   "sha256": null
-  },
-  {
-   "role": "cv",
-   "id": "MZP",
-   "version": "0.2.0",
-   "path": "cv/mzpeak.obo",
    "sha256": null
   },
   {
@@ -123,26 +117,44 @@
   },
   {
    "role": "columns",
+   "id": "chromatograms_metadata",
+   "path": "schema/tables/chromatograms_metadata.columns.json",
+   "sha256": null
+  },
+  {
+   "role": "columns",
+   "id": "provenance_signature",
+   "path": "schema/tables/provenance_signature.columns.json",
+   "sha256": null
+  },
+  {
+   "role": "columns",
    "id": "spectra_metadata",
    "path": "schema/tables/spectra_metadata.columns.json",
    "sha256": null
   },
   {
    "role": "columns",
-   "id": "spectra_data",
-   "path": "schema/tables/spectra_data.columns.json",
+   "id": "spectra_metadata_precursors",
+   "path": "schema/tables/spectra_metadata_precursors.columns.json",
    "sha256": null
   },
   {
    "role": "columns",
-   "id": "spectra_peaks",
-   "path": "schema/tables/spectra_peaks.columns.json",
+   "id": "spectra_metadata_products",
+   "path": "schema/tables/spectra_metadata_products.columns.json",
    "sha256": null
   },
   {
    "role": "columns",
-   "id": "chromatograms_metadata",
-   "path": "schema/tables/chromatograms_metadata.columns.json",
+   "id": "spectra_metadata_scans",
+   "path": "schema/tables/spectra_metadata_scans.columns.json",
+   "sha256": null
+  },
+  {
+   "role": "columns",
+   "id": "spectra_metadata_selected_ions",
+   "path": "schema/tables/spectra_metadata_selected_ions.columns.json",
    "sha256": null
   },
   {
@@ -153,13 +165,24 @@
   },
   {
    "role": "columns",
-   "id": "wavelength_spectra_data",
-   "path": "schema/tables/wavelength_spectra_data.columns.json",
+   "id": "wavelength_spectra_metadata_scans",
+   "path": "schema/tables/wavelength_spectra_metadata_scans.columns.json",
+   "sha256": null
+  },
+  {
+   "role": "columns",
+   "id": "unpaired_metadata_kinds",
+   "path": "schema/tables/unpaired_metadata_kinds.columns.json",
    "sha256": null
   },
   {
    "role": "rules",
-   "path": "rules/structural.rules.json",
+   "path": "rules/advisory.rules.json",
+   "sha256": null
+  },
+  {
+   "role": "rules",
+   "path": "rules/container.rules.json",
    "sha256": null
   },
   {
@@ -169,7 +192,7 @@
   },
   {
    "role": "rules",
-   "path": "rules/numeric.rules.json",
+   "path": "rules/imaging.rules.json",
    "sha256": null
   },
   {
@@ -179,12 +202,7 @@
   },
   {
    "role": "rules",
-   "path": "rules/imaging.rules.json",
-   "sha256": null
-  },
-  {
-   "role": "rules",
-   "path": "rules/perf.rules.json",
+   "path": "rules/numeric.rules.json",
    "sha256": null
   },
   {
@@ -194,12 +212,7 @@
   },
   {
    "role": "rules",
-   "path": "rules/layout.rules.json",
-   "sha256": null
-  },
-  {
-   "role": "rules",
-   "path": "rules/container.rules.json",
+   "path": "rules/structural.rules.json",
    "sha256": null
   },
   {
@@ -209,12 +222,12 @@
   },
   {
    "role": "cv_mapping",
-   "path": "cv_mapping/imaging_table_rules.json",
+   "path": "cv_mapping/semantic_rules.json",
    "sha256": null
   },
   {
    "role": "cv_mapping",
-   "path": "cv_mapping/semantic_rules.json",
+   "path": "cv_mapping/prose_rules.json",
    "sha256": null
   }
  ],

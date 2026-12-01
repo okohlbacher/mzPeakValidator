@@ -1,0 +1,35 @@
+{
+ "file": "provenance_signature",
+ "source": "docs/schemas/provenance.md, Signature Table Schema",
+ "about": "The signature table (entity_type provenance, data_kind signature). Not closed: the opt_ naming rule is the metadata tables'.",
+ "closed": false,
+ "columns": {
+  "index": {
+   "type": "integer",
+   "required": true
+  },
+  "filename": {
+   "type": "string",
+   "required": true
+  },
+  "row_group": {
+   "type": "integer"
+  },
+  "column": {
+   "type": "integer"
+  },
+  "path": {
+   "type": "string"
+  },
+  "offset": {
+   "type": "integer"
+  },
+  "length": {
+   "type": "integer"
+  },
+  "signature": {
+   "type": "binary",
+   "required": true
+  }
+ }
+}

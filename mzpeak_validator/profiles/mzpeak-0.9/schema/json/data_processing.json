@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mzPeak metadata data processing method list",
-  "description": "Describe the JSON format of data processing method list",
+  "description": "The JSON format of data processing method list",
   "$meta": {
     "summary": "file:schema/meta/data_processing.md"
   },
@@ -12,29 +12,38 @@
   "definitions": {
     "data_processing_method": {
       "type": "object",
-      "description": "Describes a single instrument configuration that was used. Analogous to https://peptideatlas.org/tmp/mzML1.1.0.html#dataProcessingList",
+      "description": "Describes a single data processing pipeline that was used on an entity or data array. Analogous to https://peptideatlas.org/tmp/mzML1.1.0.html#dataProcessingList",
+      "required": [
+        "id", "methods"
+      ],
       "properties": {
         "id": {
           "type": "string",
-          "description": "A unique identifier for the data processing method."
+          "description": "A unique identifier for the data processing method amongst all data processing methods in this file.",
+          "x-key-space": "data_processing_method"
         },
         "methods": {
           "type": "array",
-          "items": { "$ref": "#/definitions/processing_method" }
+          "items": { "$ref": "#/definitions/processing_method_step" }
         }
       }
     },
-    "processing_method": {
+    "processing_method_step": {
       "type": "object",
-      "description": "Describes a single step of data processing.",
+      "description": "Describes a single step of data processing tied to a particular piece of software.",
+      "required": [
+        "order", "software_id", "parameters"
+      ],
       "properties": {
         "order": {
           "type": "integer",
-          "description": "The order in which the step is applied in the data processing pipeline."
+          "minimum": 1,
+          "description": "The order in which the step is applied in the data processing pipeline. Values **MUST** be unique, ascending integers starting at 1."
         },
-        "software_reference": {
-            "type": "string",
-            "description": "The identifier for a software entry that performed this operation."
+        "software_id": {
+          "type": "string",
+          "description": "The identifier for a software entry that performed this operation. This **MUST** be a software_list[].id in the software list of the mzPeak archive.",
+          "x-references": "software"
         },
         "parameters": {
           "type": "array",

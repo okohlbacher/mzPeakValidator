@@ -3,7 +3,7 @@
 
 1. Generates the conformance fixtures into a temp dir; each must get its expected
    verdict (and fail fixtures must trip the expected rule id).
-2. Validates every real .mzpeak (zip or unpacked dir) found in the corpus dirs
+2. Validates every real .mzpeak / .mzPeak (zip or unpacked dir) found in the corpus dirs
    (env var MZPEAK_CORPUS, os.pathsep-separated; otherwise a sensible default).
 
 Profiles are selected via version resolution (no explicit --profile).
@@ -23,7 +23,7 @@ def corpus_files():
     for root in roots:
         for dirpath, _, fnames in os.walk(root):
             for fn in sorted(fnames):
-                if fn.endswith(".mzpeak"):
+                if fn.lower().endswith(".mzpeak"):     # container.md: matched case-insensitively
                     found.append(os.path.join(dirpath, fn))
     return sorted(found)
 
@@ -32,6 +32,13 @@ def err_rules(rep):
 
 def warn_rules(rep):
     return [f["ruleId"] for f in rep["findings"] if f["level"] == "warning"]
+
+# rules whose own severity is info (the advisory footer counters): their info findings are what they report
+INFO_RULES = {r["id"] for p in glob.glob(os.path.join(HERE, "mzpeak_validator", "profiles", "*", "rules", "*.rules.json"))
+              for r in json.load(open(p))["rules"] if r.get("severity") == "info"}
+
+def info_rules(rep):
+    return [f["ruleId"] for f in rep["findings"] if f["level"] == "info" and f["ruleId"] in INFO_RULES]
 
 def short(rep):
     s = rep["summary"]; return f"{rep['verdict']} ({s['errors']}E/{s['warnings']}W)"
@@ -42,19 +49,20 @@ def main():
     try:
         make_fixtures.build_all(tmp)
         print("== fixtures ==")
-        for exp_path in sorted(glob.glob(f"{tmp}/*/*/expected.json")):
-            d = os.path.dirname(exp_path)
+        for exp_path in sorted(glob.glob(f"{tmp}/*/*.expected.json")):
+            d = exp_path[:-len(".expected.json")]
             exp = json.load(open(exp_path))
             rep = run(d)
             name = os.path.relpath(d, tmp)
             passed = (rep["verdict"] == exp["verdict"]
                       and (exp["verdict"] != "FAIL" or exp.get("rule") in err_rules(rep))
                       and (not exp.get("warn_rule") or exp["warn_rule"] in warn_rules(rep))
-                      and (not exp.get("quiet_rule") or exp["quiet_rule"] not in warn_rules(rep) + err_rules(rep)))
+                      and (not exp.get("info_rule") or exp["info_rule"] in info_rules(rep))
+                      and (not exp.get("quiet_rule") or exp["quiet_rule"] not in warn_rules(rep) + err_rules(rep) + info_rules(rep)))
             ok = ok and passed
-            want = exp.get("rule") or exp.get("warn_rule") or (exp.get("quiet_rule") and f"no {exp['quiet_rule']}")
+            want = exp.get("rule") or exp.get("warn_rule") or exp.get("info_rule") or (exp.get("quiet_rule") and f"no {exp['quiet_rule']}")
             extra = "" if passed else f"   <-- expected {exp['verdict']}/{want}, got {short(rep)} E{err_rules(rep)} W{warn_rules(rep)}"
-            print(f"  [{'ok ' if passed else 'FAIL'}] {name:28} {short(rep)}{extra}")
+            print(f"  [{'ok ' if passed else 'FAIL'}] {name:40} {short(rep)}{extra}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

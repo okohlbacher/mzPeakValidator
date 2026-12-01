@@ -17,7 +17,8 @@ import json, sys
 from pathlib import Path
 
 # Logical (not alphabetical) order for the rule-file sections.
-FILE_ORDER = ["structural.rules.json", "cv.rules.json", "numeric.rules.json", "imaging.rules.json"]
+FILE_ORDER = ["structural.rules.json", "container.rules.json", "metadata.rules.json", "cv.rules.json",
+              "semantic.rules.json", "numeric.rules.json", "imaging.rules.json", "advisory.rules.json"]
 
 
 def esc(s):
@@ -68,8 +69,8 @@ def main():
     A("")
     A(f"- **Profile id:** `{pid}`")
     if spec:
-        A(f"- **mzPeak spec:** {spec.get('version','?')} "
-          + (f"(commit [`{spec['commit'][:12]}`]({spec.get('url','')}))" if spec.get("commit") else ""))
+        A(f"- **mzPeak spec:** {spec.get('version','?')}{' ' + spec['draft'] if spec.get('draft') else ''} "
+          + (f"(commit [`{spec['commit'][:12]}`]({spec.get('url','')}/tree/{spec['commit']}))" if spec.get("commit") else ""))
     A(f"- **Rule-primitive catalog:** `{catalog}` (the cross-language contract the engine implements)")
     A(f"- **Rules:** {n_rules} across {len(rule_files)} files")
     if spec.get("note"):
@@ -81,9 +82,10 @@ def main():
     A("Validation is driven by this *profile* — a versioned bundle of JSON Schemas, pinned "
       "controlled-vocabulary (CV) snapshots, and a declarative **rule set**. The engine implements a "
       "small **primitive catalog**; each rule is a data-only *instance* of a primitive, so any "
-      "implementation that implements the catalog reproduces identical verdicts. Each rule self-gates "
-      "(it no-ops when its target file/column is absent), so layout-independent checks apply everywhere "
-      "while point-layout / imaging checks quietly skip where they do not apply.")
+      "implementation that implements the catalog reproduces identical verdicts. Tables are found through "
+      "the index (`entity_type` + `data_kind`), never by file name, and signal columns through the array "
+      "index. Each rule self-gates (it no-ops when its table or column is absent), and the imaging rules "
+      "run only when the archive declares the Imaging profile.")
     A("")
 
     axes = manifest.get("conformance_axes")
@@ -99,8 +101,9 @@ def main():
     A("")
     A("| Level | Meaning |")
     A("|---|---|")
-    A("| `error` | structural / schema-type / numeric / index / integrity / required-CV — hard, never demotable |")
-    A("| `warning` | SHOULD-level (e.g. CV completeness, auxiliary optical images, non-contiguous index) |")
+    A("| `error` | a MUST / MUST NOT of the specification is violated — the archive is not conformant |")
+    A("| `warning` | a SHOULD / SHOULD NOT, or a heuristic for a MUST whose condition the archive does not record; never changes the verdict |")
+    A("| `info` | what was looked at or left out (archive summary, encrypted members, --quick skips), and advisory notes no keyword backs (`advisory.rules.json`: footer counters, row-group size) |")
     A("")
     A("Every rule also declares a **recovery class** — how a paired repair mode could fix the finding "
       "(validation only reports; it never mutates):")
@@ -135,11 +138,12 @@ def main():
     A("")
     A("```json")
     A("{")
-    A('  "id": "mz_monotonic_data",          // unique rule id (appears in findings)')
-    A('  "primitive": "grouped_monotonic",   // which catalog primitive to run')
+    A('  "id": "signal_arrays_ordered",      // unique rule id (appears in findings)')
+    A('  "primitive": "signal_order",        // which catalog primitive to run')
     A('  "severity": "error",                // error | warning')
     A('  "recovery": "reorder_pair",         // recovery class (table above)')
     A('  "params": { ... },                  // primitive-specific parameters')
+    A('  "fix": "...",                       // optional note printed with each finding of the rule')
     A('  "doc": "..."                        // NON-NORMATIVE: documentation, ignored by the engine')
     A("}")
     A("```")
@@ -164,7 +168,8 @@ def main():
         if about.get("applies_to"):
             A(f"**Applies to.** {about['applies_to']}")
             A("")
-        for extra_key, label in [("null_semantics", "Null semantics"), ("spec_basis", "Spec basis")]:
+        for extra_key, label in [("null_semantics", "Null semantics"), ("spec_basis", "Spec basis"),
+                                 ("not_mapped", "Not evaluated")]:
             if about.get(extra_key):
                 A(f"**{label}.** {about[extra_key]}")
                 A("")
@@ -192,25 +197,29 @@ def main():
     if columns:
         A("## Column schemas")
         A("")
-        A("Required facets/columns and expected logical types per table "
-          "(`columns_present` enforces these; edit these files to change what is required).")
+        A("Columns the specification defines per table, their logical types and CV terms "
+          "(`columns_present` enforces these; edit the files to change what a table may hold). "
+          "In a closed table any other column must start with `opt_` and have a column mapping.")
         A("")
+        def rows(cols, prefix=""):
+            for col, cs in cols.items():
+                typ = cs.get("type", "")
+                A(f"| `{esc(prefix + col)}` | {esc(' / '.join(typ) if isinstance(typ, list) else typ) or 'any'} "
+                  f"| {'yes' if cs.get('required') else ''} | {esc(cs.get('accession', ''))}"
+                  f"{' (child terms as values)' if cs.get('term_marker') else ''} |")
+                rows(cs.get("columns", {}), prefix + col + ".")
+        seen = set()
         for tbl, spec in columns.items():
-            A(f"### `{tbl}`")
+            if id(spec) in seen:
+                continue
+            seen.add(id(spec))
+            A(f"### `{spec['file']}`" + "".join(f", `{t}`" for t in spec.get("also", [])))
             A("")
-            if spec.get("note"):
-                A(f"_{spec['note']}_")
-                A("")
-            A("| Facet | Facet required | Column | Type | Column required |")
-            A("|---|---|---|---|---|")
-            for facet, fs in spec.get("facets", {}).items():
-                freq = "yes" if fs.get("required") else "no"
-                cols = fs.get("columns", {})
-                if not cols:
-                    A(f"| `{facet}` | {freq} | — | — | — |")
-                for col, cs in cols.items():
-                    A(f"| `{facet}` | {freq} | `{esc(col)}` | `{esc(cs.get('type',''))}` "
-                      f"| {'yes' if cs.get('required') else 'no'} |")
+            A(f"_{spec.get('source', '')}_ — {'closed' if spec.get('closed') else 'open'}")
+            A("")
+            A("| Column | Type | Required | CV term |")
+            A("|---|---|---|---|")
+            rows(spec.get("columns", {}))
             A("")
 
     sys.stdout.write("\n".join(o) + "\n")

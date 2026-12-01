@@ -1,0 +1,17 @@
+{
+ "file": "chromatograms_metadata_scans",
+ "also": [
+  "wavelength_spectra_metadata_precursors",
+  "wavelength_spectra_metadata_selected_ions",
+  "wavelength_spectra_metadata_products"
+ ],
+ "source": "docs/archive/data-kinds.md:11-14 (scans is used with spectrum and wavelength_spectrum, precursors / selected_ions / products with spectrum and chromatogram). No chapter defines a table for the other pairs, so only what metadata-tables.md gives every non-metadata kind is defined: source_index first (:11-13) and a parameters list (:19-21); any other column takes the opt_ prefix and a column mapping (:35, :184-186).",
+ "about": "Columns this specification defines for the table: logical type (integer = any signed or unsigned width; a list = any of the accepted types; absent = any type), whether the column is required, the CV term it carries (accession; term_marker = the column holds child-term CURIEs; self_ok = the term itself is allowed too; unit = the unit the specification fixes for its values; values = the only non-null values its definition names; unique = no non-null value twice \u2014 both keyword-less, checked as warnings by defined_column_values), and nested groups (columns). closed: a column not listed here MUST start with opt_ and have a column_mapping entry. A `parameters` column is defined at every level and its shape is checked by the engine. Edit this file to change what a table may hold.",
+ "closed": true,
+ "columns": {
+  "source_index": {
+   "type": "integer",
+   "required": true
+  }
+ }
+}

@@ -1,14 +1,20 @@
 {
  "about": {
   "file": "metadata.rules.json",
-  "axis": "schema (JSON side)",
-  "purpose": "Validate the JSON index and the footer key/value metadata blobs against the bundled mzPeak JSON Schemas (draft-07). Complements the Parquet column-schema checks: those cover the table columns, these cover the JSON metadata the spec governs with schema/*.json.",
-  "applies_to": "every archive (index) + any present footer metadata blob. A blob that is absent is skipped (presence is SHOULD-level; required-presence, e.g. metadata.version / cv_list, is a separate concern).",
-  "how_to_amend": "Each rule names a bundled schema (schema/json/<id>.json, registered as a json-schema artifact in profile.json) and a source. To validate another blob, copy a rule and set the schema id + source. 'about'/'doc' are ignored by the engine.",
+  "axis": "schema + index",
+  "purpose": "The JSON of mzpeak_index.json: valid against the specification's JSON Schemas, identifiers unique and references resolving, column mappings pointing at real columns of the right kind.",
+  "applies_to": "every archive (index only; the string values of term-marker columns are read outside --quick).",
+  "spec_basis": "docs/conformance.md (Validation, Syntactic), docs/archive/index-file.md (File-level metadata; Column mapping), docs/layouts/metadata-tables.md, schema/*.json (bundled byte-for-byte under schema/json/).",
   "primitives": {
-   "json_schema": "params: schema (bundled schema id) + a source: {index:true} (the whole mzpeak_index.json), {index_path:'a.b'} (a dotted sub-path of the index), or {file, footer_key} (a JSON blob from a Parquet footer KV pair). Validates with jsonschema Draft7; each violation -> error at its JSON path. Present-but-unparseable -> error; absent -> skipped.",
-   "column_mapping": "params: none. Iterates mzpeak_index.json files[].column_mapping[]: each `path` must resolve to a column in that file's Parquet schema (unresolved -> warning); a mapping with term_marker=true MUST point at a boolean column (presence flag of the term) or a string/large-string column whose values are CURIEs of a child of the mapping's accession (spec d0c16b3); any other type is an error (rule severity), and it SHOULD carry an accession (warning). Outside --quick, string marker values are read: a non-CURIE or a CURIE that is not an is_a descendant of the accession is an error, a CURIE absent from the loaded CVs a warning (unverifiable). Self-gates on files without a column_mapping block."
-  }
+   "json_schema": "params: one of index:true | index_path | (file, footer_key); schema (bundled schema name). Draft-07 validation with offline $ref resolution; an absent document is no finding.",
+   "id_references": "params: [warn_spaces] (key spaces whose duplicates are warnings), [soft_when_empty] (reference paths below mzpeak_index.json whose unresolved reference into a key space the archive leaves empty is a warning). From the x-key-space / x-references annotations of the bundled schemas: ids unique per list, references resolve.",
+   "column_mapping": "params: [units] (accession -> the unit CURIE a mapping of that term may declare), [path_units] (column path -> unit). files[].column_mapping[]: a path that names no column is an info finding; term_marker:true on a boolean column or a string column of child-term CURIEs (a marker mapping without accession: warning); units; no two value columns of one group carrying one term (mapping accession, else the column spec's), in the metadata-table data kinds only (metadata, scans, precursors, selected_ions, products: signal and provenance tables have no parameters list); a mapping without term_marker of a boolean column to a known term without has_value_type, or (outside --quick) of a string column whose values are all CURIEs of child terms of its accession, is an error (a column the column specs define, mapped to its own term, excepted); the values of the standardized child-CURIE columns of the column specs, mapped or not; a value that is no term of the declared CV release is an error, one the pinned snapshot lacks under a newer declared release info.",
+   "list_order": "params: lists [{scope, list}], [key] (default order). The `key` values of each such list are unique, ascending integers starting at 1.",
+   "param_value_present": "params: scope (JSON path of the objects, as in the CvMapping files), accession | descendants_of, [what] (object kind in messages), [should] (message tail). accession: each parameter of that accession in an object's `parameters` list has a non-empty string value. descendants_of: per object with parameters that are is_a children of that term in the pinned CV, one of them has such a value (one finding per object).",
+   "sdrf_sample_names": "params: [max_bytes] (default 16 MB). For each files[] entry of data_kind sdrf: each metadata.sample_list[].name is a value of the SDRF's `source name` column (of the rows whose comment[data file] names a source file, when some do). Reads one small member (one that cannot be read \u2014 ZIP encryption, a damaged member \u2014 is an info); runs under --quick.",
+   "index_term_implies": "params: when (JSON path of accessions), then (JSON path of objects), cases [{term, [min] (default 1), [with_term], [suffixes], [what], should}]. Per case whose term (or an is_a child) is written at `when`: at least `min` objects at `then` exist, counting only those that carry with_term (or a child) in their parameters or whose name ends with a suffix when either is given. Terms the pinned CV lacks are not judged. Index-only."
+  },
+  "how_to_amend": "Each rule instantiates a primitive of mzpeak_validator/core.py. The engine reads only id / primitive / severity / recovery / params / fix; 'about' and 'doc' are documentation."
  },
  "rules": [
   {
@@ -16,183 +22,166 @@
    "primitive": "json_schema",
    "severity": "error",
    "recovery": "none",
-   "doc": "mzpeak_index.json conforms to schema/json/mzpeak_index.json. Catches a malformed index and missing required fields (e.g. the spec now requires metadata.version).",
    "params": {
     "index": true,
     "schema": "mzpeak_index"
-   }
+   },
+   "doc": "mzpeak_index.json validates against schema/mzpeak_index.json and the schemas it references (cv_list, file_description, instrument_configuration, data_processing, software, sample, scan_settings_list, ms_run, param): required metadata blocks, metadata.version as MAJOR.MINOR.PATCH, a checksum of 128 lowercase hex digits on every files[] entry."
   },
   {
-   "id": "cv_list_schema_valid",
-   "primitive": "json_schema",
+   "id": "id_references",
+   "primitive": "id_references",
    "severity": "error",
    "recovery": "none",
-   "doc": "metadata.cv_list (when present) conforms to schema/json/cv_list.json. Absent cv_list is not flagged here (cv_list presence/completeness is the cv-axis' job).",
    "params": {
-    "index_path": "metadata.cv_list",
-    "schema": "cv_list"
-   }
+    "warn_spaces": [
+     "cv",
+     "target"
+    ],
+    "soft_when_empty": [
+     "metadata.run.default_source_file_id",
+     "metadata.run.default_data_processing_id",
+     "metadata.run.default_instrument_configuration_id"
+    ]
+   },
+   "doc": "index-file.md:599-601: the id of every entry of a metadata list (software, samples, source files, scan settings, data processing methods, instrument configurations, the run) MUST be unique within its list; a reference (software_id, default_data_processing_id, default_instrument_configuration_id, default_source_file_id, scan_settings_id, source_file_ids) names an existing id (conformance.md:71). Duplicates in the cv and target key spaces are warnings: the MUST does not name them, only the lower-case definition of x-key-space does (index-file.md:602-603 \"x-key-space defines a namespace in which all identifiers must be unique\"). Integer ids written as N.0 are integers (draft-07). An unresolved reference is an error also where the archive defines no id of its key space (software_id with an empty software_list, scan_settings_id without scan settings, source_file_ids without source files): the writer lists the target or leaves the optional reference out. Only the run's defaults (default_source_file_id, default_data_processing_id, default_instrument_configuration_id) are then a warning: ms_run.json requires them, the schemas let their lists be empty, ms_run.md:13 asks only that the run SHOULD be populated, and spectra.md:103 \"If no source files are present, this identifier is free text\"."
   },
   {
-   "id": "meta_file_description_valid",
-   "primitive": "json_schema",
+   "id": "step_order",
+   "primitive": "list_order",
    "severity": "error",
    "recovery": "none",
-   "doc": "spectra_metadata footer 'file_description' blob conforms to schema/json/file_description.json.",
    "params": {
-    "file": "spectra_metadata",
-    "footer_key": "file_description",
-    "schema": "file_description"
-   }
-  },
-  {
-   "id": "meta_instrument_config_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_metadata footer 'instrument_configuration_list' conforms to schema/json/instrument_configuration.json.",
-   "params": {
-    "file": "spectra_metadata",
-    "footer_key": "instrument_configuration_list",
-    "schema": "instrument_configuration"
-   }
-  },
-  {
-   "id": "meta_software_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_metadata footer 'software_list' conforms to schema/json/software.json.",
-   "params": {
-    "file": "spectra_metadata",
-    "footer_key": "software_list",
-    "schema": "software"
-   }
-  },
-  {
-   "id": "meta_sample_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_metadata footer 'sample_list' conforms to schema/json/sample.json.",
-   "params": {
-    "file": "spectra_metadata",
-    "footer_key": "sample_list",
-    "schema": "sample"
-   }
-  },
-  {
-   "id": "meta_data_processing_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_metadata footer 'data_processing_method_list' conforms to schema/json/data_processing.json.",
-   "params": {
-    "file": "spectra_metadata",
-    "footer_key": "data_processing_method_list",
-    "schema": "data_processing"
-   }
-  },
-  {
-   "id": "meta_run_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_metadata footer 'run' conforms to schema/json/ms_run.json.",
-   "params": {
-    "file": "spectra_metadata",
-    "footer_key": "run",
-    "schema": "ms_run"
-   }
-  },
-  {
-   "id": "meta_scan_settings_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_metadata footer 'scan_settings_list' (imaging/run geometry) conforms to schema/json/scan_settings_list.json when present.",
-   "params": {
-    "file": "spectra_metadata",
-    "footer_key": "scan_settings_list",
-    "schema": "scan_settings_list"
-   }
-  },
-  {
-   "id": "array_index_data_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_data footer 'spectrum_array_index' conforms to schema/json/array_index.json; data_type must be MS:1000518 child, array_type must be MS:1000513 child; all entries must share one buffer_format (point layout is all-or-nothing).",
-   "params": {
-    "file": "spectra_data",
-    "footer_key": "spectrum_array_index",
-    "schema": "array_index",
-    "buffer_format_uniform": true,
-    "cv_parents": [
+    "lists": [
      {
-      "path": "entries[*].data_type",
-      "parent": "MS:1000518"
+      "scope": "/metadata/instrument_configuration_list[]",
+      "list": "components"
      },
      {
-      "path": "entries[*].array_type",
-      "parent": "MS:1000513"
+      "scope": "/metadata/data_processing_method_list[]",
+      "list": "methods"
      }
     ]
-   }
-  },
-  {
-   "id": "array_index_peaks_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "spectra_peaks footer 'spectrum_array_index' conforms to schema/json/array_index.json; same ancestry and uniformity checks as array_index_data_valid.",
-   "params": {
-    "file": "spectra_peaks",
-    "footer_key": "spectrum_array_index",
-    "schema": "array_index",
-    "buffer_format_uniform": true,
-    "cv_parents": [
-     {
-      "path": "entries[*].data_type",
-      "parent": "MS:1000518"
-     },
-     {
-      "path": "entries[*].array_type",
-      "parent": "MS:1000513"
-     }
-    ]
-   }
-  },
-  {
-   "id": "array_index_chromatograms_valid",
-   "primitive": "json_schema",
-   "severity": "error",
-   "recovery": "none",
-   "doc": "chromatograms_data footer 'chromatogram_array_index' conforms to schema/json/array_index.json; same ancestry and uniformity checks. No-ops on archives without chromatograms_data.",
-   "params": {
-    "file": "chromatograms_data",
-    "footer_key": "chromatogram_array_index",
-    "schema": "array_index",
-    "buffer_format_uniform": true,
-    "cv_parents": [
-     {
-      "path": "entries[*].data_type",
-      "parent": "MS:1000518"
-     },
-     {
-      "path": "entries[*].array_type",
-      "parent": "MS:1000513"
-     }
-    ]
-   }
+   },
+   "doc": "instrument_configuration.md / data_processing.md: the `order` values of an instrument configuration's components and of a data processing method's steps MUST be unique, ascending integers starting at 1."
   },
   {
    "id": "column_mapping_valid",
    "primitive": "column_mapping",
    "severity": "error",
    "recovery": "none",
-   "doc": "files[].column_mapping[] entries are consistent with the Parquet schemas: paths resolve, and term_marker=true mappings carry an accession and point at either a boolean presence-flag column or a string column of child-term CURIEs (spec docs/layouts/metadata-tables.md, commits 204af16 and d0c16b3).",
-   "params": {}
+   "params": {
+    "units": {
+     "MS:1000016": "UO:0000031"
+    },
+    "path_units": {
+     "time": "UO:0000031",
+     "scan_start_time": "UO:0000031"
+    }
+   },
+   "doc": "files[].column_mapping[]: a path that names no column of the table is an info finding (the specification is neutral on it); a term_marker:true mapping points at a boolean column or a string column whose values are CURIEs of a child of its accession (mzpeak_index.json term_marker: 'the value MUST be a CURIE for a child of this mapping's accession'; the accession itself only where table_rules.json sets use_term: true \u2014 the column specs' self_ok: spectrum_representation, activation.dissociation_method); the same holds for the standardized child-CURIE columns (spectrum_type, spectrum_representation, spectra_combination, ion_mobility_frame_representation, ion_mobility_type, chromatogram_type, activation.dissociation_method), whose mapping may be omitted; a value of a bundled CV that the archive's declared release does not hold is an error, one the pinned snapshot lacks under a newer declared release an info (unverifiable); in a metadata table (data kinds metadata, scans, precursors, selected_ions, products — the layout the rule belongs to; a signal table's chunk_start / chunk_end / chunk_values are one array, and index-file.md:577-578 lets any Parquet member carry mappings) two value columns of one group do not carry one term, whether through a mapping or as a column the specification defines (:139-140 'If the same parameter appears more than once in a single row ... it MUST be stored in the parameters column'); a column that is a term marker by content — a boolean column mapped to a term without has_value_type, or a string column of CURIEs of child terms of its accession — sets term_marker: true unless it is a column the specification defines, mapped to its own term (:79-81 'These column mappings MUST set term_marker to true ... For standardized columns defined in this document, the term_marker MAY be omitted', :82-84 'These column mappings MUST set term_marker to true' \u2014 the boolean case, e.g. zoom_scan, takes the weaker reading; a term the pinned CV lacks is not judged); a mapping of scan start time (MS:1000016), or of the columns time / scan_start_time, that declares a unit declares minutes (UO:0000031)."
+  },
+  {
+   "id": "custom_software_named",
+   "primitive": "param_value_present",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "scope": "/metadata/software_list[]",
+    "accession": "MS:1000799",
+    "what": "software",
+    "should": "custom software SHOULD carry its name as the value (software.md)"
+   },
+   "doc": "software.md:10-12 \"Software not included in the controlled vocabulary SHOULD be named using MS:1000799|custom unreleased software tool with the custom software's name as the value.\" A software entry whose MS:1000799 parameter has no value, an empty one or a non-string one gets a warning."
+  },
+  {
+   "id": "sdrf_sample_names",
+   "primitive": "sdrf_sample_names",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {},
+   "doc": "sample.md:43 \"When an sdrf member is present, each sample.name SHOULD equal the value of the SDRF column source name in the rows that describe this run.\" Each named sample of metadata.sample_list is looked up among the `source name` values of every listed sdrf member (TSV, data-kinds.md), restricted to the rows whose comment[data file] names a source file when some do. An SDRF without that column, or empty, gets one warning; one above 16 MB, or one that cannot be read, an info. Never an error."
+  },
+  {
+   "id": "sourcefile_checksum_value",
+   "primitive": "param_value_present",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "scope": "/metadata/file_description/source_files[]",
+    "descendants_of": "MS:1000561",
+    "what": "source file",
+    "should": "the checksum SHOULD be recorded, as the value of the checksum term (file_description.md:15)"
+   },
+   "doc": "file_description.md:15 \"Each file's checksum SHOULD be recorded ... these source file checksums MAY be any term derived from MS:1000561|data file checksum type\"; the checksum terms have has_value_type xsd:string and the specification's example writes the digest as the value (index-file.md:436-438). A source file whose checksum terms all lack a non-empty string value gets one warning; one valued checksum term records the checksum. No format or digest length is required. A source file without any checksum term is cv_term_placement_prose's warning."
+  },
+  {
+   "id": "instrument_multi_analyzer_configurations",
+   "primitive": "index_term_implies",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "when": "/metadata/instrument_configuration_list[]/parameters[]/accession",
+    "then": "/metadata/instrument_configuration_list[]",
+    "cases": [
+     {
+      "term": "MS:1003971",
+      "min": 2,
+      "should": "an instrument with multiple mass analyzers like MS:1003971 (ion trap FT-ICR) SHOULD have multiple instrument_configuration instances (instrument_configuration.md:11)"
+     }
+    ]
+   },
+   "doc": "instrument_configuration.md:11 (and schema/meta/instrument_configurations.md:7) \"When handling an instrument with multiple mass analyzers like an MS:1003971|ion trap fourier transform ion cyclotron resonance instrument, there SHOULD be multiple instrument_configuration instances.\" Warning when an instrument configuration names MS:1003971 or an is_a child (LTQ FT, LTQ FT Ultra) and the list has fewer than two configurations. Only that class: tandem analyzers (triple quadrupole, Q-TOF) are components of one configuration (:146-149), and other hybrids fall under \"like\" only by inference."
+  },
+  {
+   "id": "derived_source_files_listed",
+   "primitive": "index_term_implies",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "when": "/metadata/data_processing_method_list[]/methods[]/parameters[]/accession",
+    "then": "/metadata/file_description/source_files[]",
+    "cases": [
+     {
+      "term": "MS:1000544",
+      "with_term": "MS:1000584",
+      "suffixes": [
+       ".mzml"
+      ],
+      "what": "are mzML files (MS:1000584 or a name ending .mzml)",
+      "should": "a derived (intermediate) file SHOULD be listed as an additional source file (file_description.md:17-20); inferred from the processing history"
+     },
+     {
+      "term": "MS:1002839",
+      "with_term": "MS:1002838",
+      "suffixes": [
+       ".mzmlb"
+      ],
+      "what": "are mzMLb files (MS:1002838 or a name ending .mzmlb)",
+      "should": "a derived (intermediate) file SHOULD be listed as an additional source file (file_description.md:17-20); inferred from the processing history"
+     },
+     {
+      "term": "MS:1000545",
+      "with_term": "MS:1000566",
+      "suffixes": [
+       ".mzxml"
+      ],
+      "what": "are mzXML files (MS:1000566 or a name ending .mzxml)",
+      "should": "a derived (intermediate) file SHOULD be listed as an additional source file (file_description.md:17-20); inferred from the processing history"
+     },
+     {
+      "term": "MS:1000546",
+      "with_term": "MS:1000564",
+      "suffixes": [
+       ".mzdata",
+       ".mzdata.xml"
+      ],
+      "what": "are mzData files (MS:1000564 or a name ending .mzdata)",
+      "should": "a derived (intermediate) file SHOULD be listed as an additional source file (file_description.md:17-20); inferred from the processing history"
+     }
+    ]
+   },
+   "doc": "file_description.md:17-20 \"When converting derived files, they SHOULD be included in the list as additional source files. a derived file is any intermediate file that the raw data was converted into before being converted into a different format, e.g. in small.RAW -> small.mzML -> small.mzPeak, small.mzML is a derived file\". A heuristic on CV terms only: a processing step records a conversion to an intermediate PSI format (MS:1000544 mzML, MS:1002839 mzMLb, MS:1000545 mzXML, MS:1000546 mzData) and no source file carries that format's term (or a child) or a name with its extension. Warning only: the full chain is confirmed only by a validator that has the files (:20), and PSI-MS has no conversion-to-mzPeak term, so a direct converter should record MS:1000530 file format conversion."
   }
  ]
 }

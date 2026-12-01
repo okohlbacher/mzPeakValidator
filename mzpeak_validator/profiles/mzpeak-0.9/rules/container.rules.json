@@ -1,33 +1,61 @@
 {
-  "about": {
-    "file": "container.rules.json",
-    "axis": "container & Parquet-level layout (well-formed)",
-    "purpose": "Checks on the ZIP container and Parquet column layout that the spec mandates but that are below the table/metadata level: members stored uncompressed, each member's bytes matching its declared SHA-512 checksum, and the entity-index / foreign-key column placed first in each facet.",
-    "applies_to": "the ZIP archive (zip_stored is skipped for directory archives), every files[] member that declares a checksum (ZIP or directory), and spectra_metadata column order.",
-    "how_to_amend": "column_order's expected facet->first-column map is in params.expected. 'about'/'doc' are documentation; the engine reads id/primitive/severity/recovery/params.",
-    "primitives": {
-      "zip_stored": "no params. mzPeak ZIP members MUST be stored uncompressed (compress_type STORED); a directory archive is skipped. Cheap.",
-      "member_checksum": "params: quick_max_bytes. For every mzpeak_index.json files[] entry with a non-null `checksum`, streams the member's bytes (ZIP headers excluded) through SHA-512 and compares the lowercase hex digest (case-insensitive) with the declared value; a mismatch -> finding at the rule's severity. Entries without a checksum, and members absent from the archive (index_files_present's finding), are skipped. Under --quick only members of at most quick_max_bytes are rehashed, and one info finding counts the larger ones left unverified; without --quick every member is rehashed.",
-      "column_order": "params: file, expected ({facet -> required first column}). The entity-index / FK key MUST be the first column of its facet. Cheap (reads the Parquet schema only)."
-    }
+ "about": {
+  "file": "container.rules.json",
+  "axis": "well-formed + integrity",
+  "purpose": "The ZIP container and the Parquet files below the table level: members stored uncompressed, unencrypted and named in UTF-8; every member listed in the index and matching its SHA-512 checksum; page index and column statistics written.",
+  "applies_to": "the archive as a whole. zip_* rules skip unpacked directories.",
+  "spec_basis": "docs/foundations/container.md, docs/foundations/parquet.md (Index levels), docs/archive/index-file.md, docs/conformance.md (Basic Integrity; Validation, Semantic: page index).",
+  "primitives": {
+   "zip_stored": "no params. Every ZIP member has compression method STORED; read from the central directory of a local or remote ZIP.",
+   "zip_flags": "no params. From the central directory of a local or remote ZIP: no member uses ZIP encryption (flag bit 0, AES method 99); every member name is UTF-8, flagged or not; ZIP64 extended headers where a member needs them (a 32-bit field at 0xFFFFFFFF without a ZIP64 value; a member of 4 GiB or more whose local header has no ZIP64 field and defers no sizes to a data descriptor; declared data ending 4 GiB or more before the next record, i.e. sizes wrapped at 4 GiB) — also in a ZIP without any ZIP64 record whose offsets wrapped as well, read at their unwrapped positions). Info: a 'version needed to extract' above 6.3, read all the same (zipfile refuses it; the specification does not address it).",
+   "members_listed": "no params. Every member other than mzpeak_index.json is in files[]; no two members share a name. An unpacked directory's dot-files are members too (.DS_Store / ._* are named as host files in the message).",
+   "member_checksum": "params: quick_max_bytes. Rehashes each files[] member (SHA-512) against its `checksum`; under --quick only members up to quick_max_bytes.",
+   "parquet_page_index": "no params. Every column chunk of a row group with rows (a 0-row row group has no data pages to index) carries an offset index and column statistics that hold a minimum / maximum or a null count (a non-repeated BOOLEAN / INT32 / INT64 chunk with non-null values: a minimum and maximum), and every chunk whose statistics have a minimum and maximum a column index — a float column that holds NaN excepted (read outside --quick; under --quick: info) (encrypted columns excepted)."
   },
-  "rules": [
-    {"id": "members_stored", "primitive": "zip_stored", "severity": "error", "recovery": "none",
-     "doc": "mzPeak ZIP members MUST be stored uncompressed (the format relies on stored members for direct/remote range access; the engine also refuses high-inflation archives as a zip-bomb guard). Directory archives are skipped.",
-     "params": {}},
-
-    {"id": "member_checksum_sha512", "primitive": "member_checksum", "severity": "error", "recovery": "recompute",
-     "doc": "Core Basic Integrity (conformance.md): each member's SHA-512 matches the checksum its files[] entry declares. Review 2026-09-30 A1: the converter's mzPeak rewrite lane copied old digests onto re-encoded members and the validator passed it. recovery=recompute: the digest is re-derivable from the bytes, once the bytes are known to be the intended ones. --quick rehashes members up to 32 MB only (metadata facets and images); a full run rehashes all.",
-     "params": {"quick_max_bytes": 33554432}},
-
-    {"id": "facet_key_column_first", "primitive": "column_order", "severity": "error", "recovery": "none",
-     "doc": "The entity-index / foreign-key column MUST be the first column of its facet (spec MUST; promotes from advisory to error — 0 corpus violations confirmed).",
-     "params": {"file": "spectra_metadata",
-                "expected": {"spectrum": "index", "scan": "source_index", "precursor": "source_index", "selected_ion": "source_index"}}},
-
-    {"id": "wavelength_facet_key_column_first", "primitive": "column_order", "severity": "error", "recovery": "none",
-     "doc": "wavelength_spectra_metadata: spectrum.index and scan.source_index MUST be the first columns of their facets (spec docs/schemas/wavelength-spectra.md). No-ops when the table is absent.",
-     "params": {"file": "wavelength_spectra_metadata",
-                "expected": {"spectrum": "index", "scan": "source_index"}}}
-  ]
+  "how_to_amend": "Each rule instantiates a primitive of mzpeak_validator/core.py. The engine reads only id / primitive / severity / recovery / params / fix; 'about' and 'doc' are documentation."
+ },
+ "rules": [
+  {
+   "id": "members_stored",
+   "primitive": "zip_stored",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "container.md:21 \"When an mzPeak archive is stored in a ZIP archive, it MUST store its member files uncompressed.\" Local and remote ZIPs."
+  },
+  {
+   "id": "zip_member_flags",
+   "primitive": "zip_flags",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "container.md:91 \"ZIP encryption MUST NOT be used.\"; container.md:17-19 \"The headers MUST store each file's name using UTF-8 encoding and use ZIP64 extended headers for members larger than 4GB.\" Local and remote ZIPs. A name flagged UTF-8 whose bytes are not UTF-8 is a finding, not an engine failure."
+  },
+  {
+   "id": "members_listed",
+   "primitive": "members_listed",
+   "severity": "error",
+   "recovery": "rebuild",
+   "params": {},
+   "doc": "conformance.md:30 \"Every member other than mzpeak_index.json MUST be listed in files\"; conformance.md:12 \"File names within the archive MUST be unique.\" (a ZIP, also a remote one, can hold two members of one name); conformance.md:16 \"The same requirements apply to an unpacked archive.\" — so a dot-file of an unpacked directory is a member."
+  },
+  {
+   "id": "member_checksum_sha512",
+   "primitive": "member_checksum",
+   "severity": "error",
+   "recovery": "recompute",
+   "params": {
+    "quick_max_bytes": 33554432
+   },
+   "doc": "conformance.md, Basic Integrity: each files[] entry's checksum is the lowercase SHA-512 hex digest of the member's bytes. (That every entry has one is index_schema_valid's.) --quick rehashes members up to 32 MB only."
+  },
+  {
+   "id": "parquet_page_index",
+   "primitive": "parquet_page_index",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "parquet.md:118-120 \"the writer MUST write a page index and row group-level column statistics except when encryption is required\"; parquet.md:129 \"The page index records per-data page minimum and maximum values\"; conformance.md:78 \"Each signal Parquet file carries a page index.\" Checked per column chunk of a row group with rows (a 0-row row group has no data pages; an empty table may be present, conformance.md:8): an offset index; statistics that hold a minimum / maximum or a null count (an empty Statistics struct is none), a non-repeated integer or boolean chunk with non-null values a minimum and maximum; the column index wherever the statistics have a minimum and maximum (a chunk of nulls only has none — parquet-rs then writes no column index). Exempt from the column index: a float column that holds NaN (parquet-cpp writes none for a chunk with an all-NaN page; read outside --quick, info under --quick). Not required: minima and maxima of float chunks (parquet-rs >= 60 writes them in IEEE-754 total order, which pyarrow does not read; an all-NaN chunk has none) and of byte arrays (statistics size limits). A string chunk whose too-long maximum parquet-cpp leaves out of the statistics and of the column index passes; one whose too-long value lies inside the min/max range is an error."
+  }
+ ]
 }
