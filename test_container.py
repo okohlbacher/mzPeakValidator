@@ -208,6 +208,13 @@ def main():
     core.p_parquet_row_group_health(core.Archive(d), {"id": "t"}, rep_, {"max_bytes": 10})
     check("a single row group above max_bytes -> info (lowercase guidance, no keyword)",
           [f["level"] for f in rep_.findings] == ["info"], rep_.findings)
+    prof = core._load_profile(str(core.PROFILES_ROOT / "mzpeak-0.9"))   # the profile's two rules, each with its own check
+    for rid, level in (("row_group_size", "info"), ("row_groups_fit_entities", "warning")):
+        rule = next(r for r in prof.rules if r["id"] == rid)
+        rep_ = core.Report(prof, rg)                                   # rg: too large at 10 bytes, spectrum 1 split
+        core.p_parquet_row_group_health(core.Archive(rg), rule, rep_, {**rule["params"], "max_bytes": 10})
+        check(f"profile rule {rid}: exactly one {level} finding, not the other check's",
+              [(f["ruleId"], f["level"]) for f in rep_.findings] == [(rid, level)], rep_.findings)
 
     print(f"RESULT: {'PASS' if all(R) else 'FAIL'} ({sum(R)}/{len(R)})")
     return 0 if all(R) else 1

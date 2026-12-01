@@ -116,7 +116,7 @@ def main():
     for label, typ in odd.items():
         def edit(a, typ=typ):
             precursors(a, typ, {f.name: (None if f.name != "dissociation_method" else "MS:1000133") for f in typ})
-            if "opt_supp" in typ.names:
+            if "opt_supp" in [f.name for f in typ]:
                 a["files"][PR]["column_mapping"].append({"name": "supplemental collision-induced dissociation",
                                                          "path": "activation.opt_supp", "accession": "MS:1002679", "term_marker": True})
         d = build(tmp, "odd", edit)

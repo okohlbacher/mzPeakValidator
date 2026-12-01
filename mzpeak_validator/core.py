@@ -101,7 +101,7 @@ except ImportError:                                             # jsonschema < 4
             schema, resolver=jsonschema.RefResolver("", schema, store=store),
             format_checker=_get_fc())
 
-CATALOG_VERSION = "1.22"
+CATALOG_VERSION = "1.23"
 PROFILES_ROOT = Path(__file__).parent / "profiles"
 MAX_PER_RULE = 25                       # cap distinct findings per rule, then summarise the remainder
 _SUMMARY_RULE = {"id": "archive_summary", "primitive": "archive_summary", "recovery": "none"}
@@ -629,7 +629,7 @@ class Archive:
             try:
                 import boto3
             except ImportError as exc:
-                raise ImportError(f"S3 streaming requires boto3 (pip install boto3): {exc}")
+                raise ImportError(f"s3:// URLs require boto3 (pip install 'mzpeak-validator[s3]'): {exc}")
             bucket, _, key = uri[5:].partition("/")
             # Presigned URL valid for 12 h — outlasts any realistic validation run.
             sign = lambda k: boto3.client("s3").generate_presigned_url(
@@ -2583,11 +2583,10 @@ def _close(a, b):
         d = np.abs(a - b)
         return (a == b) | (np.isfinite(d) & (d <= np.maximum(1e-6 * np.maximum(np.abs(a), np.abs(b)), 1e-12)))
 
-def _index_column(ar, rule, rep, sev, name, ent, idx, e, prefix):
+def _index_column(ar, rule, rep, sev, name, ent, idx, e):
     """An index array (buffer_format index) other than the entity index holds one value per entity:
     signal-data.md:119 "The index value is the same across the entire entry for a single entity" (no
-    keyword) — an error in the point layout, where every array other than the index MUST be `point`
-    (:120), a warning in the chunked layout. The parallel time column (array_type MS:1000595) "MUST
+    keyword): a warning in both layouts. The parallel time column (array_type MS:1000595) "MUST
     store the first scan start time associated with that entity" (:187-189): one value per entity (an
     error in both layouts), equal (math.isclose, rel_tol 1e-6) to the entity's first or earliest
     scan_start_time in its scans table, or, without one, to the metadata table's `time`; an entity the
@@ -2648,9 +2647,8 @@ def _index_column(ar, rule, rep, sev, name, ent, idx, e, prefix):
         rep.add(rule, sev, f"{name}: {path} varies within {n_(varies[0])} (e.g. {ent} {varies[1]}) — the parallel time column "
                 f"holds one value, the entity's first scan start time, across its whole entry", loc)
     elif varies[0]:
-        rep.add(rule, sev if prefix == "point" else "warning", f"{name}: {path} (buffer_format index) varies within "
-                f"{n_(varies[0])} (e.g. {ent} {varies[1]}) — an index array holds the same value across the entire entry of an "
-                f"entity" + ("; in the point layout every array other than the index MUST be 'point'" if prefix == "point" else ""), loc)
+        rep.add(rule, "warning", f"{name}: {path} (buffer_format index) varies within {n_(varies[0])} (e.g. {ent} "
+                f"{varies[1]}) — an index array holds the same value across the entire entry of an entity", loc)
     if wrong[0]:
         rep.add(rule, sev, f"{name}: {path} differs from the first scan start time of {n_(wrong[0])}; {ent} {wrong[1]} holds "
                 f"{wrong[2]}, {ar._fname(ref[0])}.{ref[2]} gives {wrong[3]} — the column MUST store the entity's first scan "
@@ -2854,7 +2852,7 @@ def p_signal_order(ar, rule, rep, params):
                          f"chunks of an entity overlap or do not ascend ({cols[1]} <= the previous {cols[2]})")
         for e in entries:                         # signal-data.md:119, :187-189
             if e["buffer_format"] == "index" and e["path"] != idx:
-                _index_column(ar, rule, rep, sev, name, ent, idx, e, prefix)
+                _index_column(ar, rule, rep, sev, name, ent, idx, e)
         if prefix == "chunk":
             _check_chunk_encodings(ar, rule, rep, sev, name, entries, fields, declared)
             _chunk_ranked(ar, rule, rep, name, idx, entries, declared, fields, note)
@@ -3884,22 +3882,24 @@ def p_parquet_row_group_health(ar, rule, rep, params):
     bound; uncompressed, the footer's total_byte_size) — however many row groups the table has: info,
     the guidance being lowercase prose without a keyword (conventions.md); and a writer SHOULD write
     all rows of one entity index to the same row group — an entity whose rows span two groups is
-    reported once per table, from the row-group statistics of the entity index column."""
-    sev, max_bytes = rule.get("severity", "warning"), int(params.get("max_bytes", 500_000_000))
+    reported once per table, from the row-group statistics of the entity index column. `check` picks
+    "size" and/or "entity_split" (default both), so each can be its own rule with its own severity;
+    without a rule severity the size is info and the split a warning."""
+    max_bytes, checks = int(params.get("max_bytes", 500_000_000)), params.get("check", ("size", "entity_split"))
     for t, name, fe in _tables_of(ar, SIGNAL_KINDS):
         md = ar.pf(name).metadata
         big = [md.row_group(i).total_byte_size for i in range(md.num_row_groups)
                if md.row_group(i).total_byte_size > max_bytes]
-        if big:
-            rep.add(rule, "info", f"{name}: {len(big)} of {md.num_row_groups} Parquet row group(s) hold more than "
+        if big and "size" in checks:
+            rep.add(rule, rule.get("severity", "info"), f"{name}: {len(big)} of {md.num_row_groups} Parquet row group(s) hold more than "
                     f"{max_bytes / 1e6:.0f} MB of data (largest {max(big) / 1e6:.0f} MB; recommended: at most "
                     f"{max_bytes / 1e6:.0f} MB per row group) — a single-entity read decodes a whole group",
                     {"file": name}, recovery="normalize")
         idx = [cc for cc in ar.chunks(name) if cc.path_in_schema.endswith(f".{fe['entity_type']}_index")]
         st = [cc.statistics for cc in idx if cc.is_stats_set and cc.statistics.has_min_max]
         split = sum(a.max == b.min for a, b in zip(st, st[1:])) if len(st) == len(idx) else 0
-        if split:
-            rep.add(rule, sev, f"{name}: the rows of an entity span two row groups at {split} row-group "
+        if split and "entity_split" in checks:
+            rep.add(rule, rule.get("severity", "warning"), f"{name}: the rows of an entity span two row groups at {split} row-group "
                     f"boundar{'y' if split == 1 else 'ies'} — a writer SHOULD write all rows of one entity index to "
                     f"the same row group", {"file": name}, recovery="normalize")
 

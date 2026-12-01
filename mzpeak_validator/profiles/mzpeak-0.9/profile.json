@@ -7,7 +7,7 @@
   "url": "https://github.com/HUPO-PSI/mzPeak-specification",
   "note": "Keyed to HUPO-PSI/mzPeak-specification 'Version 0.9 - Draft 6'. schema/json/ and cv_mapping/{table_rules,semantic_rules,cv_mapping_rule.schema}.json are the spec's schema/ files at that commit, byte for byte."
  },
- "rule_primitive_catalog": "1.22",
+ "rule_primitive_catalog": "1.23",
  "extends": null,
  "severity_model": "hard-errors-nondemotable",
  "conformance_axes": [

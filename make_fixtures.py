@@ -204,6 +204,8 @@ def write(a, d, page_index=True):
     if "raw_index" in a:
         open(os.path.join(d, "mzpeak_index.json"), "wb").write(a["raw_index"])
 
+SKIPPED = []                                           # cases this pyarrow cannot write
+
 def build_all(out_root):
     cases = []
     def case(group, name, verdict, rule=None, edit=None, warn=None, quiet=None, page_index=True, info=None, **kw):
@@ -513,8 +515,8 @@ def build_all(out_root):
                                            lambda doc: doc["entries"][1].update(transform="MS:1003902")))
     case("fail", "rank_zero_on_axis", "FAIL", "array_index_valid",
          lambda a: edit_index_entries(a, SD, "spectrum", lambda doc: doc["entries"][1].update(sorting_rank=0)))
-    case("fail", "index_buffer_format_on_intensity", "FAIL", "signal_arrays_ordered",   # varies within an entity
-         lambda a: edit_index_entries(a, SD, "spectrum", lambda doc: doc["entries"][2].update(buffer_format="index")))
+    case("pass", "index_buffer_format_on_intensity", "PASS", warn="signal_arrays_ordered",   # varies within an entity (no keyword)
+         edit=lambda a: edit_index_entries(a, SD, "spectrum", lambda doc: doc["entries"][2].update(buffer_format="index")))
     case("fail", "nan_in_ranked_axis", "FAIL", "signal_arrays_ordered",
          lambda a: setT(a, SD, signal("spectrum", S, [100., float("nan"), 50., 400.] + MZ[4:], IN)))
     case("fail", "numpress_in_point_layout", "FAIL", "array_index_valid",
@@ -807,6 +809,8 @@ def build_all(out_root):
         writes_views = True
     except (pa.ArrowNotImplementedError, pa.ArrowInvalid):
         writes_views = False
+    if not writes_views:                               # counted, so the stated fixture total holds on any pyarrow
+        SKIPPED.extend(["view_types", "view_types_chunk", "view_types_dangling_reference"])
     if writes_views:                                   # view types are the plain types (parquet.md); pyarrow's
         case("pass", "view_types", "PASS", edit=view_tables, chromatograms=True, wavelength=True, imaging=True)
         case("pass", "view_types_chunk", "PASS", edit=view_tables, layout="chunk")   # unique() read a null string_view as ''
@@ -1709,8 +1713,9 @@ def build_all(out_root):
     case("pass", "fs_extra_index_column", "PASS", quiet="array_index_valid", edit=extra_index("ms_level_per_entity", [1] * 12))   # R001
     case("pass", "fs_extra_index_column_chunk", "PASS", quiet="array_index_valid", layout="chunk",
          edit=extra_index("ms_level_per_entity", [1] * 3, group="chunk"))
-    case("fail", "fs_extra_index_column_varies", "FAIL", "signal_arrays_ordered", extra_index("frame", list(range(12))))
-    case("pass", "fs_extra_index_column_varies_chunk", "PASS", warn="signal_arrays_ordered", layout="chunk",   # no keyword there
+    case("pass", "fs_extra_index_column_varies", "PASS", warn="signal_arrays_ordered",   # signal-data.md:119, no keyword
+         edit=extra_index("frame", list(range(12))))
+    case("pass", "fs_extra_index_column_varies_chunk", "PASS", warn="signal_arrays_ordered", layout="chunk",
          edit=lambda a: [two_chunks(300.)(a), extra_index("frame", [1, 2, 1, 1], group="chunk")(a)])
     case("pass", "fs_second_entity_index_array", "PASS", warn="signal_array_conventions",                 # R062
          edit=extra_index("frame_index", S, "MS:1003870", pa.uint64(), "MS:1000522"))

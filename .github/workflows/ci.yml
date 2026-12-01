@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.9', '3.11', '3.12', '3.14']
+        python-version: ['3.11', '3.12', '3.14']   # 3.9: job test-min (ubuntu-latest no longer ships it)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,6 +70,22 @@ jobs:
         run: python test_fix_metadata.py
       - name: Consistency of rules, fixtures, docs and CLI
         run: python test_consistency-tests.py
+
+  test-min:
+    # The declared floor: Python 3.9, pyarrow 17, no pandas (pyarrow < 22 needs pandas for some
+    # conversions; the engine must not reach them).
+    name: test (py3.9, pyarrow 17, no pandas)
+    runs-on: ubuntu-latest
+    container: python:3.9-slim
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the package with the minimum pyarrow
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . "pyarrow==17.0.0"
+          python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('pandas') is not None)"
+      - name: Every test
+        run: for t in smoke_test.py test_*.py; do echo "== $t"; python "$t" || exit 1; done
 
   build:
     name: build & verify wheel

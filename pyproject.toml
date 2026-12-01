@@ -20,6 +20,9 @@ classifiers = [
 ]
 dependencies = ["pyarrow>=17", "numpy", "jsonschema>=3"]
 
+[project.optional-dependencies]
+s3 = ["boto3"]                     # s3:// URLs in remote mode
+
 [project.scripts]
 mzpeak-validate = "mzpeak_validator.core:main"
 

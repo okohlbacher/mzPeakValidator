@@ -16,7 +16,7 @@ import make_fixtures as mf
 PROFILE = os.path.join(HERE, "mzpeak_validator", "profiles", "mzpeak-0.9")
 RECOVERY = {"rebuild", "recompute", "rederive", "reorder_pair", "normalize", "drop", "none"}   # validation-design.md, section 4
 # rules no fixture can make fire, with the unit test that does; keep empty unless a fixture truly cannot
-EXEMPT = {}
+EXEMPT = {"row_group_size": "test_container.py runs the profile rule (a row group above 500 MB is no fixture)"}
 
 R = []
 def check(label, ok, detail=""):
@@ -98,7 +98,7 @@ def main():
                 ("CLAUDE.md", claude, r"(\d+) rule instances", len(ids)),
                 ("CLAUDE.md", claude, r"\((\d+) primitives\)", len(core.PRIMITIVES)),
                 ("CLAUDE.md", claude, r"currently `([\d.]+)`", core.CATALOG_VERSION),
-                ("CLAUDE.md", claude, r"(\d+) fixtures", len(cases))):
+                ("CLAUDE.md", claude, r"(\d+) fixtures", len(cases) + len(set(mf.SKIPPED)))):
             check(f"{where} states {pattern!r} = {real}", stated(text, pattern) == str(real), f"states {stated(text, pattern)}")
 
         print("== command line ==")

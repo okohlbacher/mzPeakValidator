@@ -2,10 +2,10 @@
  "about": {
   "file": "advisory.rules.json",
   "axis": "performance + writer conventions",
-  "purpose": "Checks that are NOT conformance errors: the row-group recommendations of parquet.md, and the consistency of the footer counters mzpeak-convert writes (<entity>_count, <entity>_data_point_count). The specification defines neither: the row-group advice is a warning (parquet.md:111-113 is a SHOULD), the footer counters are info (the specification is neutral on them, conformance.md:30 permits unknown metadata keys); an archive without these keys gets no finding.",
-  "applies_to": "tables that carry the footer keys; the chunked data tables for the row-group hint.",
+  "purpose": "Checks that are NOT conformance errors: the row-group recommendations of parquet.md, and the consistency of the footer counters mzpeak-convert writes (<entity>_count, <entity>_data_point_count). The specification defines neither: the split entity is a warning (parquet.md:111-113 is a SHOULD), the row-group size guidance and the footer counters are info (the specification is neutral on them, conformance.md:30 permits unknown metadata keys); an archive without these keys gets no finding.",
+  "applies_to": "tables that carry the footer keys; every signal table (data_arrays, peaks; both layouts) for the row-group checks.",
   "primitives": {
-   "parquet_row_group_health": "params: [max_bytes] (default 500000000). Per signal table (data_arrays and peaks of every entity type): row groups holding more than max_bytes of uncompressed data (any number of row groups, one info finding per table); an entity whose rows span two row groups (row-group statistics of the entity index; the rule's severity).",
+   "parquet_row_group_health": "params: [check] (\"size\" and/or \"entity_split\", default both), [max_bytes] (default 500000000). Per signal table (data_arrays and peaks of every entity type): size — row groups holding more than max_bytes of uncompressed data (any number of row groups, one finding per table); entity_split — an entity whose rows span two row groups (row-group statistics of the entity index). Both at the rule's severity.",
    "footer_count_equals_rows": "params: file, footer_key, one of count_column (non-null entries) | distinct_column (distinct non-null values) | max_index_column (largest value + 1, 0 when empty). An absent key is no finding; a value that is no integer is one.",
    "footer_count_implies_rows": "params: file, footer_keys. A present counter is 0 exactly when the table has no rows; a value that is no integer is a finding.",
    "footer_equals_points_in_file": "params: file, footer_key, entity. Counter == points stored in this table (point layout: rows; chunked: summed lengths of a per-point list column, outside --quick)."
@@ -14,14 +14,29 @@
  },
  "rules": [
   {
+   "id": "row_group_size",
+   "primitive": "parquet_row_group_health",
+   "severity": "info",
+   "recovery": "normalize",
+   "params": {
+    "check": [
+     "size"
+    ],
+    "max_bytes": 500000000
+   },
+   "doc": "parquet.md:89-98 (Recommendations): \"The row group size limits in terms of raw bytes provide an upper bound\" — \"1 million rows per row group or 500 MB of data per row group\": a row group of a signal table above 500 MB (500,000,000 bytes), in a table of any number of row groups. Info: the guidance is lowercase prose, not a keyword (conventions.md)."
+  },
+  {
    "id": "row_groups_fit_entities",
    "primitive": "parquet_row_group_health",
    "severity": "warning",
    "recovery": "normalize",
    "params": {
-    "max_bytes": 500000000
+    "check": [
+     "entity_split"
+    ]
    },
-   "doc": "parquet.md:89-98 (Recommendations): \"The row group size limits in terms of raw bytes provide an upper bound\" — \"1 million rows per row group or 500 MB of data per row group\": a row group of a signal table above 500 MB (500,000,000 bytes), in a table of any number of row groups, is info: the guidance is lowercase prose, not a keyword (conventions.md); parquet.md:111-113: \"the writer SHOULD write each row with the same entity index to the same row group\". Advisory: the size an info finding, the split entity a warning."
+   "doc": "parquet.md:111-113: \"the writer SHOULD write each row with the same entity index to the same row group\": an entity whose rows span two row groups of a signal table, from the row-group statistics of the entity index. The size guidance is row_group_size."
   },
   {
    "id": "spectrum_count_agreement",

@@ -32,7 +32,7 @@ Arguments and options:
 
 | Argument / option | Meaning |
 |---|---|
-| `<archive>` (required) | a `.mzpeak` ZIP file, an unpacked archive directory, or an `http(s)://` / `s3://` URL of a ZIP (read with Range requests; `s3://` needs boto3) |
+| `<archive>` (required) | a `.mzpeak` ZIP file, an unpacked archive directory, or an `http(s)://` / `s3://` URL of a ZIP (read with Range requests; `s3://` needs the `s3` extra: `pip install 'mzpeak-validator[s3]'`) |
 | `--quick` | skip full-column data scans (the heavy `DATA_SCAN` rules); index, schema and footer checks still run |
 | `--medium` | keep every column a rule reads in memory for the whole run, so later rules do not read it again; a few small metadata columns named by rule params are read in parallel up front. Uses about the uncompressed size of the scanned columns in RAM (about 1.7x the default peak on a 1 GB archive) for a small speed-up |
 | `--json FILE` | write the full machine-readable JSON report to `FILE` |
@@ -96,7 +96,7 @@ docs/gen_profile_page.py     # regenerates a profile reference page from its bun
 > every rule (id / primitive / severity / recovery / what it checks), the primitive param
 > contracts, and the column schemas. Index of all profiles: [`docs/profiles/`](docs/profiles/README.md).
 
-The profile is keyed to **mzPeak 0.9, Draft 6** (`HUPO-PSI/mzPeak-specification` @ `cf1db41`); 109 rules.
+The profile is keyed to **mzPeak 0.9, Draft 6** (`HUPO-PSI/mzPeak-specification` @ `cf1db41`); 110 rules.
 An **error** is a violated MUST of the specification, a **warning** a SHOULD (or a heuristic for a MUST whose
 condition the archive does not record), an **info** finding what was looked at or left out and advisory notes
 no keyword backs; warnings and info never change the verdict.

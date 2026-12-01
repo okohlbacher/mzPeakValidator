@@ -162,7 +162,11 @@ def main():
     check("a STRING value that is not UTF-8: FAIL with findings, no 'raised'", rep["verdict"] == "FAIL" and not raised(rep), raised(rep))
     a = mf.base(layout="chunk", n=1); d = os.path.join(tmp, "rowsplit")
     orig = mf.pq.write_table
-    mf.pq.write_table = lambda t, where, **kw: orig(t, where, **{**kw, "max_rows_per_page": 1, "data_page_size": 1})
+    try:                                               # pyarrow < 18 has no max_rows_per_page
+        orig(pa.table({"x": [1]}), io.BytesIO(), max_rows_per_page=1); tiny = {"max_rows_per_page": 1, "data_page_size": 1}
+    except TypeError:
+        tiny = {"data_page_size": 1}
+    mf.pq.write_table = lambda t, where, **kw: orig(t, where, **{**kw, **tiny})
     try:
         mf.write(a, d)
     finally:

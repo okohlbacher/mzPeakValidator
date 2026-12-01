@@ -2,7 +2,7 @@
 
 Releases before 0.9.22 are recorded in the git history.
 
-## 0.10.0 — 2026-11-30 (rule-primitive catalog 1.22)
+## 0.10.0 — 2026-12-01 (rule-primitive catalog 1.23)
 
 The profile `mzpeak-0.9` now follows **mzPeak 0.9, Draft 6** (`HUPO-PSI/mzPeak-specification` @ `cf1db41`,
 2026-11-29; before: `840ba4a`, 2026-09-30). Every archive of the current writer failed the previous release on
@@ -153,7 +153,8 @@ index columns), see `docs/roadmap-full-conformance.md`.
   scan windows whose limits sit in their parameters; CURIEs the declared CV release does not hold; a column
   index for float columns; the 4 GiB ZIP offset wrap without ZIP64; segment order by provenance index value.
 - **Downgraded where no keyword applies**: footer counters (info), row-group size above 500 MB (info, now
-  500,000,000 bytes), `index` not starting at 0 in metadata and provenance tables (warning), auxiliary-array
+  500,000,000 bytes, its own rule `row_group_size`; catalog 1.23), an `index` column whose value varies within an
+  entity (warning in both layouts; catalog 1.23), `index` not starting at 0 in metadata and provenance tables (warning), auxiliary-array
   counts (warning), chunk bound entries with another `buffer_priority` (warning), non-uint64 provenance
   integers (warning).
 - **10 new rules (warnings)**: `defined_column_values`, `entity_kind_prefix`, `external_spectrum_usi`,
@@ -163,8 +164,10 @@ index columns), see `docs/roadmap-full-conformance.md`.
 - **Scale**: CK1 (4.9 GB MS-Numpress) 98 s, 2.4 GB max RSS (base 97 s, 2.3 GB); a 1.1 GB single-row-group
   archive 13.3 → 4.9 GB; null marking streamed per entity (2·10^5 spectra 91 → 23 MB); `parameter_not_in_column_and_list`
   7.6 → 2.9 s on 10^7 spectra; 8000 glob signatures 13 s → 0.2 s; OIDs over 1024 bytes refused (27 s → 0.5 s).
-- 99 → 109 rules, 54 → 61 primitives, 402 → 532 fixtures, 13 → 18 test files (`test_fix_*.py`).
-- On the 17 Draft-6 samples: the same errors; new warnings `derived_source_files_listed` (12 archives, the
+- 99 → 110 rules, 54 → 61 primitives, 402 → 532 fixtures, 13 → 18 test files (`test_fix_*.py`).
+- **Packaging and CI**: `boto3` is the `s3` extra (`pip install 'mzpeak-validator[s3]'`). CI tests the declared floor
+  (Python 3.9, pyarrow 17, no pandas) in a `python:3.9-slim` container; `ubuntu-latest` no longer ships Python 3.9.
+- On the 17 Draft-6 samples: the same errors; new warnings `derived_source_files_listed` (11 archives, the
   converter's mzML input is no source file) and `ion_mobility_frame_representation` (pasef.chunked). CK1 gains
   an error (590038 MS-Numpress chunks with a null `chunk_values`) and an `entity_kind_prefix` warning; its
   CV-name warnings become info.
