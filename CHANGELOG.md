@@ -2,6 +2,16 @@
 
 Releases before 0.9.22 are recorded in the git history.
 
+## Unreleased
+
+### Fixed
+- **The CLI no longer aborts after a finished run.** After pyarrow's threaded reads, the interpreter's teardown
+  could abort the process ("terminate called without an active exception", exit 134) once the report, the log and
+  the verdict were out. `mzpeak-validate` and `python -m mzpeak_validator` now flush and leave through `os._exit`
+  with the same exit codes (0, 1, 2); `run()` is unchanged, `main()` never returns. For pins that stay on 0.9.20,
+  the fix is also `0.9.20.post1` (`c973ceb`, on 0.9.20): its own version number, because pip does not reinstall a
+  git requirement whose version is already installed.
+
 ## 0.10.0 — 2026-12-01 (rule-primitive catalog 1.23)
 
 The profile `mzpeak-0.9` now follows **mzPeak 0.9, Draft 6** (`HUPO-PSI/mzPeak-specification` @ `cf1db41`,

@@ -6623,7 +6623,17 @@ def run(archive_path, profile=None, profiles_root=PROFILES_ROOT, quick=False, me
     finally:
         ar.cleanup()
 
+def _exit(code):
+    """Leave the CLI with `code`, skipping the interpreter's teardown once the report is out: after pyarrow's
+    threaded reads that teardown can abort ("terminate called without an active exception", exit 134), which
+    turned finished runs into failures in CI."""
+    try:
+        sys.stdout.flush(); sys.stderr.flush()
+    finally:
+        os._exit(code)
+
 def main():
+    """The CLI. Never returns: it ends the process through os._exit (see _exit). Call run() in-process instead."""
     ap = argparse.ArgumentParser(description="Validate an mzPeak archive against a versioned profile.")
     ap.add_argument("archive", help=".mzpeak file or unpacked directory")
     ap.add_argument("--profile", help="explicit profile directory (overrides version resolution)")
@@ -6642,7 +6652,7 @@ def main():
         report = run(a.archive, profile=a.profile, profiles_root=a.profiles_dir,
                      quick=a.quick, medium=a.medium)
     except Exception as e:
-        print(f"ERROR: {type(e).__name__}: {e}", file=sys.stderr); sys.exit(2)
+        print(f"ERROR: {type(e).__name__}: {e}", file=sys.stderr); _exit(2)
     if a.json:
         Path(a.json).write_text(json.dumps(report, indent=2))
     s = report["summary"]
@@ -6661,7 +6671,7 @@ def main():
     print("\n".join(lines))
     if a.log:
         Path(a.log).write_text("\n".join(lines) + "\n", encoding="utf-8", errors="backslashreplace")
-    sys.exit(1 if s["errors"] else 0)
+    _exit(1 if s["errors"] else 0)
 
 if __name__ == "__main__":
     main()
