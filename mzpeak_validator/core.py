@@ -2099,6 +2099,7 @@ def _exit(code):
         os._exit(code)
 
 def main():
+    """The CLI. Never returns: it ends the process through os._exit (see _exit). Call run() in-process instead."""
     ap = argparse.ArgumentParser(description="Validate an mzPeak archive against a versioned profile.")
     ap.add_argument("archive", help=".mzpeak file or unpacked directory")
     ap.add_argument("--profile", help="explicit profile directory (overrides version resolution)")
