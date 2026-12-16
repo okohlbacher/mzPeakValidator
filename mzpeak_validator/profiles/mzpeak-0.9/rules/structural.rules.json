@@ -1,79 +1,265 @@
 {
-  "about": {
-    "file": "structural.rules.json",
-    "axis": "well-formed + schema + index",
-    "purpose": "The archive opens, every file the index lists is present and readable, a file that claims to hold signal actually carries a signal facet, and each table's columns/types match the pinned column schema.",
-    "applies_to": "every mzPeak archive (no layout/imaging gating).",
-    "how_to_amend": "Each entry is an instance of a primitive implemented in mzpeak_validator.py (the PRIMITIVES dict). To add or change a check, copy a rule and edit its params. The engine reads only: id, primitive, severity (error|warning), recovery (a class from profile.json / design doc s4: rebuild|recompute|rederive|reorder_pair|normalize|drop|none), params. The 'about' and 'doc' fields are documentation only and are ignored by the engine.",
-    "primitives": {
-      "index_files_present": "no params. Walks mzpeak_index.json 'files[]'; errors if a listed member is missing. Every member must open as Parquet EXCEPT those declared as embedded optical images in metadata.imaging.images[] (matched by archive_path) — those are opaque blobs checked by the image primitives, not Parquet-parsed. Gating on the declared-image registry (not on data_kind/extension) keeps a mislabelled/corrupt member from dodging the parse check. Also reports a malformed 'files' list / entry.",
-      "data_kind_facet": "params: data_kinds[], facets[], entity_types[]. For each index entry whose data_kind is in data_kinds AND entity_type is in entity_types, the Parquet must have a top-level column named in facets[]; otherwise error.",
-      "columns_present": "params: file (logical table name), require_layout (optional: 'packed'|'split' — skips if the archive uses the other layout), schema_key (optional: use a different column schema than params.file). The engine injects the matching schema/tables/<schema_key_or_file>.columns.json; the rule checks required top_level_columns (flat split-layout tables) and/or facets/columns (nested packed-layout tables) and that each column's logical type matches the schema. A column's `type` may be a single logical type or a LIST of accepted types (e.g. ['double','float','integer']); type mismatch -> error, recovery rederive."
-    }
+ "about": {
+  "file": "structural.rules.json",
+  "axis": "well-formed + schema",
+  "purpose": "The index lists the archive's members, every table opens, every signal table carries a consistent array index, and every metadata table has its key column first and only columns the specification defines or that are declared as extensions.",
+  "applies_to": "every archive. Tables are found through the index (entity_type + data_kind), never by file name.",
+  "spec_basis": "docs/conformance.md (Conformant archive; Validation, Syntactic), docs/archive/index-file.md, docs/archive/data-kinds.md, docs/layouts/signal-data.md, point-layout.md, chunked-layout.md, metadata-tables.md.",
+  "primitives": {
+   "index_files_present": "no params. mzpeak_index.json is UTF-8 JSON without a byte order mark (an index with one is still validated) with a files[] list (a file that is no readable ZIP, a damaged or ZIP-encrypted index, an index that is no file: a finding, not an engine failure); listed members exist (one member described by several entries: info; member names are members_listed's); at most one member per entity_type + data_kind (other / proprietary / unrecognised data kinds unlimited; every entity_type but `proprietary`); tables of the specification open as Parquet with uniquely named columns and UTF-8 column paths in the footer; a Parquet data kind (metadata, scans, precursors, selected_ions, products, data_arrays, peaks, signature) under another entity_type opens as Parquet (error for other / provenance / the entity types of this specification, warning for an unrecognised one, never checked under proprietary) (an encrypted footer: PARE at both ends and a footer length that fits; an encrypted footer or encrypted columns: info); ZIP-encrypted members are not opened.",
+   "key_column_first": "no params. First column of a `metadata` table is `index`, of every other metadata kind `source_index`; integer.",
+   "array_index": "params: [schema] (default array_index). Per data_arrays / peaks table: array index present under <entity_type>_array_index and schema-valid (deep nesting is a finding); prefix point|chunk with that group present and nothing beside it; each path resolves under the group, one entry per column, every column has an entry; context = the table's entity_type; one layout family; entity index first, uint64, buffer_format index / MS:1003870 / MS:1000522; chunk_start, chunk_end, chunk_encoding, chunk_values exactly once, the first three copying chunk_values' identity (context, array_type, array_name, data_type, unit, data_processing_id; a differing buffer_priority is a warning, the sentence of signal-data.md:131-133 having no keyword; sorting_rank is not compared: rank 1 is the single main axis, signal-data.md:25-26); data_type / array_type / unit ancestry (a term missing from the pinned snapshot is an error when the archive declares that release or an older one); data_type fits the stored values; time arrays in minutes, the parallel time column float64 / MS:1000523; transforms are CURIEs (one that names no transformation, i.e. no PSI-MS term under MS:1000572 or MS:1003901: warning), opaque ones only on chunk_transform columns (their physical type: chunk_transforms) and never in the point layout; MS:1003902 not on chromatograms (error) or wavelength spectra (warning); sorting_rank <= 0 only on the entity index (buffer_format index MAY sit on any further column, signal-data.md:119; that it holds one value per entity is signal_order's); a data_processing_id names a data processing method; each buffer_format's column shape (a chunk_values / chunk_secondary column holds one list level, not lists of lists); a chunk_transform entry names its transform; no obscuring transform (a descendant of MS:1000572 other than MS:1000576) in the point layout; warning when a null-marked spectrum table has no model column.",
+   "chunk_transforms": "no params. Per chunked data_arrays / peaks table, footer only: a chunk_transform column of opaque bytes is list<uint8>; a grid encoding (MS:1003826) column is a group {grid_type: string, parameters: list<double>, indices: list<uint32>} (other float / integer widths: warning); a group with another opaque transform (a descendant of MS:1000572 in the pinned CV: MS-Numpress linear, SLOF, ...) is an error — only the grid encoding is a group (signal-data.md:126) — and one with a transform the CV does not know an info; the MS:1002312 / MS:1003826 entry of the main axis (array_type of chunk_values) copies array_name, data_type, unit and data_processing_id of the chunk_values entry.",
+   "columns_present": "params: file. The table against its column spec (schema/tables/*.columns.json; a spec may serve several tables through `also`): required columns, logical types, groups a struct or one list level of structs, the shape of every `parameters` list (one list level of {value {integer: int64, float: double, string, boolean}, accession, name, unit}, also inside auxiliary arrays) and of `auxiliary_arrays` where the spec defines it and, when the spec is closed, opt_ prefix + column_mapping entry for every column the specification does not define (warning when such a column carries the term of a defined column; an undefined group with mapped leaves, at any depth and under any list levels: a mapping for each leaf, unless the group itself is mapped; a column named after an unlisted child of a term the chapter lets the table supply is not defined). Unique column names are index_files_present's. When metadata.version is a newer minor version of this profile's major (index-file.md:631-635: it MAY define columns that then need no opt_ prefix), the opt_ and column_mapping findings for an unprefixed column are warnings.",
+   "array_conventions": "params: short_names ({array_type CURIE: recommended column name}). Per data_arrays / peaks table, warnings for the SHOULD-level statements about arrays: absent buffer_priority, two primary arrays of one type, a primary array not under its short name (<name>_chunk_values for the chunked axis), a parallel time column not named <entity_type>_time; an array type none of whose point / chunk_values / chunk_secondary / chunk_transform entries is primary (a transformed column may be the primary one); a second index array (MS:1003870) beside the entity index; a list<uint8> chunk_transform column not named <array_name>_<transform_name>_bytes (the stem opens with the short name or a column name of its array type; the transform name is not checked); outside --quick, rows where two arrays of one type both hold a value, arrays of a shared type that hold no value at all, and chunks where two chunk_transform columns of one array type both hold a non-empty, non-null value.",
+   "kind_prefix": "params: version (the profile's major.minor). files[] entity_type / data_kind outside the specification's lists: info; warning when it has neither the opt_ prefix nor any '<token>_' prefix and the archive declares this version.",
+   "entity_files_used": "params: entity_type. Footer only: the listed tables of that entity type are not all empty."
   },
-  "rules": [
-    {"id": "index_files_present", "primitive": "index_files_present", "severity": "error", "recovery": "rebuild",
-     "doc": "Every file named in mzpeak_index.json 'files[]' exists and opens as Parquet, EXCEPT members declared as optical images in metadata.imaging.images[] (existence-checked only; bytes validated by the image primitives). recovery=rebuild: a lost/garbled index can be reconstructed from the present files.",
-     "params": {}},
-
-    {"id": "data_kind_has_facet", "primitive": "data_kind_facet", "severity": "error", "recovery": "none",
-     "doc": "A file the index advertises as signal (data_kind 'data arrays'/'data_arrays' or 'peaks' for a spectrum entity) must actually carry a 'point' or 'chunk' top-level column. Accepts both spellings of data_arrays per spec e7f3447.",
-     "params": {"data_kinds": ["data arrays", "data_arrays", "peaks"], "facets": ["point", "chunk"], "entity_types": ["spectrum", "mass spectrum"]}},
-
-    {"id": "data_kind_has_facet_chromatograms", "primitive": "data_kind_facet", "severity": "error", "recovery": "none",
-     "doc": "Same as data_kind_has_facet for the chromatogram entity: a file the index advertises as chromatogram 'data arrays'/'data_arrays' must carry a 'point' or 'chunk' top-level column. No-ops on archives without chromatograms.",
-     "params": {"data_kinds": ["data arrays", "data_arrays"], "facets": ["point", "chunk"], "entity_types": ["chromatogram"]}},
-
-    {"id": "columns_spectra_metadata", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Packed-layout only: spectra_metadata has the required nested facets/columns per schema/tables/spectra_metadata.columns.json. Skipped on split-layout archives (where facets are separate files).",
-     "params": {"file": "spectra_metadata", "require_layout": "packed"}},
-
-    {"id": "columns_spectra_metadata_split", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Split-layout only: spectra_metadata has a non-null unique 'index' PK (spec metadata-tables.md MUST). Uses spectra_metadata_split column schema for the flat layout.",
-     "params": {"file": "spectra_metadata", "schema_key": "spectra_metadata_split", "require_layout": "split"}},
-
-    {"id": "columns_spectra_metadata_scans", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Split-layout only: spectra_metadata_scans has a non-null 'source_index' FK (spec metadata-tables.md MUST). No-ops if the file is absent or the archive is packed-layout.",
-     "params": {"file": "spectra_metadata_scans", "require_layout": "split"}},
-
-    {"id": "columns_spectra_metadata_precursors", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Split-layout only: spectra_metadata_precursors has a non-null 'source_index' FK. Zero-or-more rows per source_index is legal (timsTOF frames carry many precursors). No-ops if absent or packed-layout.",
-     "params": {"file": "spectra_metadata_precursors", "require_layout": "split"}},
-
-    {"id": "columns_spectra_metadata_selected_ions", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Split-layout only: spectra_metadata_selected_ions has a non-null 'source_index' FK. No-ops if absent or packed-layout.",
-     "params": {"file": "spectra_metadata_selected_ions", "require_layout": "split"}},
-
-    {"id": "columns_spectra_data", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "spectra_data (profile/point layout) matches schema/tables/spectra_data.columns.json. point.mz/intensity accept both 32- and 64-bit floats or 32-bit integers (spec signal-data.md e7f3447).",
-     "params": {"file": "spectra_data"}},
-
-    {"id": "columns_spectra_peaks", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "spectra_peaks (centroided layout) matches schema/tables/spectra_peaks.columns.json. intensity accepts float, double, or integer (spec signal-data.md e7f3447).",
-     "params": {"file": "spectra_peaks"}},
-
-    {"id": "columns_chromatograms_metadata", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Packed-layout only: chromatograms_metadata carries the required nested struct facets/columns per schema/tables/chromatograms_metadata.columns.json. Skipped on split-layout archives.",
-     "params": {"file": "chromatograms_metadata", "require_layout": "packed"}},
-
-    {"id": "columns_chromatograms_metadata_precursors", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Split-layout only: chromatograms_metadata_precursors has a non-null 'source_index' FK. Commonly 0 rows (empty-but-present is legal). No-ops if absent or packed-layout.",
-     "params": {"file": "chromatograms_metadata_precursors", "require_layout": "split"}},
-
-    {"id": "columns_chromatograms_metadata_selected_ions", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Split-layout only: chromatograms_metadata_selected_ions has a non-null 'source_index' FK. No-ops if absent or packed-layout.",
-     "params": {"file": "chromatograms_metadata_selected_ions", "require_layout": "split"}},
-
-    {"id": "data_kind_has_facet_wavelength", "primitive": "data_kind_facet", "severity": "error", "recovery": "none",
-     "doc": "A file the index advertises as wavelength spectrum 'data arrays'/'data_arrays' must carry a 'point' or 'chunk' top-level column. No-ops on archives without wavelength spectra.",
-     "params": {"data_kinds": ["data arrays", "data_arrays"], "facets": ["point", "chunk"], "entity_types": ["wavelength spectrum"]}},
-
-    {"id": "columns_wavelength_spectra_metadata", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "Packed-layout only: wavelength_spectra_metadata matches schema/tables/wavelength_spectra_metadata.columns.json. Skipped on split-layout archives.",
-     "params": {"file": "wavelength_spectra_metadata", "require_layout": "packed"}},
-
-    {"id": "columns_wavelength_spectra_data", "primitive": "columns_present", "severity": "error", "recovery": "none",
-     "doc": "wavelength_spectra_data point layout matches schema/tables/wavelength_spectra_data.columns.json: entity index MUST be named wavelength_spectrum_index (not spectrum_index). No-ops when absent.",
-     "params": {"file": "wavelength_spectra_data"}}
-  ]
+  "how_to_amend": "Each rule instantiates a primitive of mzpeak_validator/core.py. The engine reads only id / primitive / severity / recovery / params / fix; 'about' and 'doc' are documentation."
+ },
+ "rules": [
+  {
+   "id": "index_files_present",
+   "primitive": "index_files_present",
+   "severity": "error",
+   "recovery": "rebuild",
+   "params": {},
+   "doc": "conformance.md:5 \"A conformant archive MUST contain mzpeak_index.json at its root.\"; index-file.md:6 \"The file MUST be serialized as UTF-8.\"; conformance.md:24 \"Reference only present, valid Parquet files\" (the Parquet data kinds, also under entity_type other / provenance; entity-types.md:16 an unrecognised entity_type is treated as other: a warning; entity-types.md:13 proprietary is exempt; a footer column path that is not UTF-8 is no valid Parquet file); RFC 8259 (normative reference 11, references.md:27): a JSON text has no byte order mark and implementations MUST NOT add one \u2014 an error, the index is then validated without it; data-kinds.md:30-32 \"Each entity_type MUST have at most one instance of each data_kind associated with it except for proprietary and other ... Any data_kind that is unrecognized is counted as other\" \u2014 applied to every entity_type value except `proprietary`, which entity-types.md:13 leaves \"entirely the purview of the writer\". Members of kind other / proprietary or of unrecognised kinds are not opened: they need not be Parquet. One member described by several files[] entries is info: conformance.md:12 (names unique) is about the archive's members (members_listed), and no MUST limits the entries that describe one member."
+  },
+  {
+   "id": "key_column_first",
+   "primitive": "key_column_first",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "metadata-tables.md: the first column of a metadata table MUST be `index`; of a scans, precursors, selected_ions or products table `source_index`; an integer."
+  },
+  {
+   "id": "array_index_valid",
+   "primitive": "array_index",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "schema": "array_index"
+   },
+   "doc": "Every data_arrays and peaks table carries its array index in the Parquet key-value metadata, valid against schema/array_index.json, describing exactly the columns under its `point` or `chunk` group in one layout family, with the entity index first. conformance.md asks a validator to check programmatically: layout family not mixed, time arrays in minutes (UO:0000031), data_type / array_type / unit descending from MS:1000518 / MS:1000513 / UO:0000000 (conformance.md:79-83). array_index.json:15 \"one entry per Parquet column\", :58 context \"The entity type this array belongs to\", :66 path \"from the *root* of the Parquet file's schema to this column\", :119-122 a transform is \"denoted as a CURIE from the PSI-MS controlled vocabulary\". chunked-layout.md:425-426 \"the type in the array index MUST be the *decoded* array's real type\" (read for every array: data_type describes the stored values; the physical list<uint8> type of a chunk_transform column and the Numpress / grid entries that copy the chunk_values entry, :252-254 / :276-278, are chunk_transform_columns'); :441-443 \"The transformed array index entry MUST set the appropriate CURIE in the .transform field, and the untransformed array entry is left empty\"; point-layout.md:38-40 no obscuring transformation in the point layout. signal-data.md:131-133 the chunk_start / chunk_end / chunk_encoding entries \"copy all fields from chunk_values except path, transform and buffer_format\" (no keyword; buffer_priority: a warning; sorting_rank is left out, as copying rank 1 would contradict :25-26 and array_index.json:111, rank 1 being the one main axis). conformance.md:56 a reader reports \"unknown ... transforms ... as errors\": a transform that is no PSI-MS term under MS:1000572 or MS:1003901 is a warning. signal-data.md:119 buffer_format `index` is used by *any* layout and conformance.md:63-64 lets a table carry further annotated columns: no restriction on the array_type of an index column. chunked-layout.md:57-59 / :64-66 chunk_values and chunk_secondary are 'list' columns of the array's values (signal-data.md:128 'a single chunking dimension'; array_index.json:71 data_type is a scalar binary data type): a list of lists is an error. signal-data.md:188-192 the parallel <entity_type>_time column is \"stored as a scalar float64\" with data_type MS:1000523. signal-data.md:276-277 null marking \"MUST NOT be applied to chromatograms or wavelength spectra\" (MS:1003902; a warning on wavelength spectra, whose chapter, wavelength-spectra.md:29-31, points to null marking; MS:1003901 alone MAY be used, signal-data.md:514-517). signal-data.md:355-356 the model MUST be stored as polynomial_delta_coordinate_interpolation_parameters, spectra.md:121-123 it MAY be null: a missing column is a warning."
+  },
+  {
+   "id": "signal_array_conventions",
+   "primitive": "array_conventions",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "short_names": {
+     "MS:1000514": "mz",
+     "MS:1000515": "intensity",
+     "MS:1000516": "charge",
+     "MS:1000517": "signal_to_noise",
+     "MS:1000595": "time",
+     "MS:1000617": "wavelength",
+     "MS:1002530": "baseline",
+     "MS:1002529": "resolution",
+     "MS:1002893": "ion_mobility",
+     "MS:1003007": "raw_ion_mobility",
+     "MS:1002816": "mean_ion_mobility",
+     "MS:1003154": "deconvoluted_ion_mobility",
+     "MS:1003008": "raw_inverse_reduced_ion_mobility",
+     "MS:1003006": "mean_inverse_reduced_ion_mobility",
+     "MS:1003155": "deconvoluted_inverse_reduced_ion_mobility",
+     "MS:1003153": "raw_drift_time",
+     "MS:1002477": "mean_drift_time",
+     "MS:1003156": "deconvoluted_drift_time"
+    }
+   },
+   "doc": "signal-data.md:146-149 \"The most common version of each array type (as defined by the implementation) SHOULD have a `buffer_priority` of `primary` and receive a short, consistent name\" (the table at :151-170 is params.short_names); :172-175 \"All instances of an array type which do not have `buffer_priority = primary` MUST have `buffer_priority = secondary`. If a single entity has multiple arrays of the same type, only one SHOULD be non-`null` for any given entry. The `null`-only versions SHOULD be skipped.\" — the schema (array_index.json:101-108) leaves buffer_priority optional, so an absent one is a warning; chunked-layout.md:443-444 \"When more than one alternative chunk_transform column is available, only one SHOULD contain a non-empty, non-null value\" (per chunk and array type: a non-empty byte list or a non-null grid group). signal-data.md:187-188 / wavelength-spectra.md:22-24 the parallel time column is `<entity_type>_time` (a SHOULD for wavelength spectra). Per row, not per entity. An array type without a primary instance: :147-149 (a chunk_transform column counts, chunked-layout.md:439-440). A second MS:1003870 index array: :173-175 (only one array of a type non-null per entry). chunked-layout.md:426-428 \"Column names SHOULD be of the form `<array_name>_<transform_name>_bytes`\" (list<uint8> transform columns; grid groups are `<array_name>_grid`). Warnings only."
+  },
+  {
+   "id": "chunk_transform_columns",
+   "primitive": "chunk_transforms",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "chunked-layout.md:250-256: the MS-Numpress linear column 'is a list of byte arrays (list<uint8> ... not binary). Its array-index entry MUST have buffer_format chunk_transform and the same array type, array name, data type, unit, and data-processing ID as the _chunk_values column'; :276-278 the same for the grid column (transform MS:1003826); :283-299 the grid group {grid_type (String), parameters (List of double), indices (List of uint32)}, conformance.md:63 'Each Parquet file's schema MUST match this specification's fields'; :310 / :316 'a list of 64-bit floats', 'a list of 32-bit unsigned integers' (another width: warning, no MUST); :425-426 opaque transforms: 'The column's physical type MUST be a list of byte (list<uint8>) arrays' — a group (struct) included, whatever the transform, unless it is the grid encoding (MS:1003826), the only group the specification defines (signal-data.md:126 'a struct defined by the transform (e.g. grid encoding)'; a group with a transform the pinned CV does not know: info)."
+  },
+  {
+   "id": "columns_spectra_metadata",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "spectra_metadata"
+   },
+   "doc": "spectra_metadata: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_spectra_metadata_scans",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "spectra_metadata_scans"
+   },
+   "doc": "spectra_metadata_scans: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_spectra_metadata_precursors",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "spectra_metadata_precursors"
+   },
+   "doc": "spectra_metadata_precursors: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_spectra_metadata_selected_ions",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "spectra_metadata_selected_ions"
+   },
+   "doc": "spectra_metadata_selected_ions: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_spectra_metadata_products",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "spectra_metadata_products"
+   },
+   "doc": "spectra_metadata_products: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_chromatograms_metadata",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "chromatograms_metadata"
+   },
+   "doc": "chromatograms_metadata: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_chromatograms_metadata_precursors",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "chromatograms_metadata_precursors"
+   },
+   "doc": "chromatograms_metadata_precursors: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_chromatograms_metadata_selected_ions",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "chromatograms_metadata_selected_ions"
+   },
+   "doc": "chromatograms_metadata_selected_ions: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_chromatograms_metadata_products",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "chromatograms_metadata_products"
+   },
+   "doc": "chromatograms_metadata_products: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_wavelength_spectra_metadata",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "wavelength_spectra_metadata"
+   },
+   "doc": "wavelength_spectra_metadata: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent."
+  },
+  {
+   "id": "columns_wavelength_spectra_metadata_scans",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "wavelength_spectra_metadata_scans"
+   },
+   "doc": "wavelength_spectra_metadata_scans: required columns are present; columns the specification defines have their logical type (a group is a struct or a list of structs, checked the same way); any other column starts with opt_ and has a column_mapping entry (one that carries the term of a defined column is a warning: writers SHOULD use the canonical name); `parameters` and `auxiliary_arrays` have the specified shape. No-op when the table is absent. wavelength-spectra.md:83-109 lists the defined columns. The spectrum scan attributes it leaves out (spectra.md:224-235: mass_resolution, zoom_scan, mass_resolving_power, ion_injection_time, source_offset_voltage) are accepted under their canonical names: whether the wavelength list is a subset is a spec question (roadmap Open 7) and the lenient reading is taken. Any other child of MS:1000503 / MS:1000018 / MS:1000019, spectrum_reference, ion_mobility_value / ion_mobility_type and the imaging positions are not defined for this table: they take opt_ and a column mapping (metadata-tables.md:35, Example 4)."
+  },
+  {
+   "id": "columns_chromatograms_metadata_scans",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "chromatograms_metadata_scans"
+   },
+   "doc": "A chromatogram/scans table, which no chapter defines (data-kinds.md:11 'scans ... spectrum, wavelength_spectrum'): only source_index and parameters are defined (metadata-tables.md:11-13, :19-21); metadata-tables.md:35 'Writers MUST prefix any column name not defined for the entity_type and data_kind in this specification with opt_', :184-186 every such column MUST have a column mapping. No-op when the table is absent."
+  },
+  {
+   "id": "columns_wavelength_spectra_metadata_precursors",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "wavelength_spectra_metadata_precursors"
+   },
+   "doc": "A wavelength_spectrum/precursors table, which no chapter defines (data-kinds.md:12): only source_index and parameters are defined; every other column takes opt_ and a column mapping (metadata-tables.md:35, :184-186). No-op when the table is absent."
+  },
+  {
+   "id": "columns_wavelength_spectra_metadata_selected_ions",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "wavelength_spectra_metadata_selected_ions"
+   },
+   "doc": "A wavelength_spectrum/selected_ions table, which no chapter defines (data-kinds.md:13): only source_index and parameters are defined; every other column takes opt_ and a column mapping (metadata-tables.md:35, :184-186). No-op when the table is absent."
+  },
+  {
+   "id": "columns_wavelength_spectra_metadata_products",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "wavelength_spectra_metadata_products"
+   },
+   "doc": "A wavelength_spectrum/products table, which no chapter defines (data-kinds.md:14): only source_index and parameters are defined; every other column takes opt_ and a column mapping (metadata-tables.md:35, :184-186). No-op when the table is absent."
+  },
+  {
+   "id": "columns_provenance_signature",
+   "primitive": "columns_present",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "file": "provenance_signature"
+   },
+   "doc": "provenance.md, Signature Table Schema: the signature table has index, filename and signature, and its columns have their logical types (integer = any signed or unsigned width; the uint64 width is provenance_table_structure's warning). No-op when the archive has no provenance table."
+  },
+  {
+   "id": "entity_kind_prefix",
+   "primitive": "kind_prefix",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "version": "0.9"
+   },
+   "doc": "entity-types.md:48-50 and data-kinds.md:52-54: \"If applications define their own `entity_type` [`data_kind`] that is not added to this list, they [SHOULD] prefix them with `opt_` or some other proprietary prefix to prevent name collision.\" A value outside the lists is treated as `other` (entity-types.md:16; conformance.md:53 readers ignore it without error): info. Warning when it has no prefix at all (neither opt_ nor any '<token>_'; another proprietary prefix cannot be recognised) and the archive declares this profile's version \u2014 a newer minor version may add values (index-file.md:633-635)."
+  },
+  {
+   "id": "wavelength_files_without_spectra",
+   "primitive": "entity_files_used",
+   "severity": "warning",
+   "recovery": "drop",
+   "params": {
+    "entity_type": "wavelength_spectrum"
+   },
+   "doc": "wavelength-spectra.md:6-8: \"These files [SHOULD] be present only if wavelength spectra are included in the archive.\" Every wavelength_spectrum table the index lists has no row (footer counts). Empty-but-present Parquet files are legal (conformance.md:8), so a warning; a wavelength data table with rows means spectra are included, with or without a metadata table."
+  }
+ ]
 }

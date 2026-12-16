@@ -1,7 +1,42 @@
 {
-  "file": "spectra_metadata_selected_ions",
-  "note": "split-facet layout selected-ion facet (mzPeak >= 0.7, spec e7f3447). Spec mandates non-null source_index FK.",
-  "top_level_columns": {
-    "source_index": {"type": "uint", "required": true}
+ "file": "spectra_metadata_selected_ions",
+ "also": [
+  "chromatograms_metadata_selected_ions"
+ ],
+ "source": "docs/schemas/spectra.md, Spectrum selected ion metadata; chromatograms_metadata_selected_ions shares it",
+ "about": "Columns this specification defines for the table: logical type (integer = any signed or unsigned width; a list = any of the accepted types; absent = any type), whether the column is required, the CV term it carries (accession; term_marker = the column holds child-term CURIEs; self_ok = the term itself is allowed too; unit = the unit the specification fixes for its values; values = the only non-null values its definition names; unique = no non-null value twice \u2014 both keyword-less, checked as warnings by defined_column_values), and nested groups (columns). closed: a column not listed here MUST start with opt_ and have a column_mapping entry. A `parameters` column is defined at every level and its shape is checked by the engine. Edit this file to change what a table may hold. A column the chapter names only as an unlisted child of a term it MAY or MUST supply is not defined: it takes the opt_ prefix and a column mapping (metadata-tables.md:35, :184-190; Example 4's opt_calibration_spectrum).",
+ "closed": true,
+ "columns": {
+  "source_index": {
+   "type": "integer",
+   "required": true
+  },
+  "precursor_index": {
+   "type": "integer"
+  },
+  "selected_ion_index": {
+   "type": "integer"
+  },
+  "ion_mobility_value": {
+   "type": [
+    "double",
+    "float",
+    "integer"
+   ]
+  },
+  "ion_mobility_type": {
+   "type": "string",
+   "accession": "MS:1002892",
+   "term_marker": true
+  },
+  "selected_ion_mz": {
+   "accession": "MS:1000744"
+  },
+  "charge_state": {
+   "accession": "MS:1000041"
+  },
+  "peak_intensity": {
+   "accession": "MS:1000042"
   }
+ }
 }

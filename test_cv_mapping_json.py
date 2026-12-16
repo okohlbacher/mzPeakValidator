@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Unit test for the cv_mapping_json primitive (catalog 1.9) — CV term placement over the JSON index
+"""Unit test for the cv_mapping_json primitive — CV term placement over the JSON index
 metadata (the spec's semantic_rules.json). Drives p_cv_mapping_json with a tiny mapping + a stub
 archive (only `.index` is read) so the JSON path walker (key / key[] / key[field=value] / leaf),
 per-scope-instance evaluation, combination logic and the vacuous-when-absent behavior are pinned
@@ -69,6 +69,18 @@ def main():
                       "/metadata/software_list[]/parameters[]/accession", [term(A, children=True)])
     r.append(run("two software, one missing -> 1 finding",
                  {"software_list": [{"parameters": [{"accession": B}]}, {"parameters": []}]}, sw_must, 1))
+
+    # cardinality: a non-repeatable term written twice in one instance (the JSON resolver keeps repeats)
+    once = mapping("/metadata/software_list[]", "/metadata/software_list[]/parameters[]/accession",
+                   [dict(term(A, children=True), is_repeatable=False)])
+    r.append(run("non-repeatable term written twice -> 1 finding",
+                 {"software_list": [{"parameters": [{"accession": B}, {"accession": B}]}]}, once, 1))
+    # warn_only: a MUST rule a profile holds to a warning
+    ar, rep = FakeAr({"software_list": [{"parameters": []}]}), Rep()
+    p_cv_mapping_json(ar, {"id": "t", "primitive": "cv_mapping_json", "severity": "error"}, rep,
+                      {"_mapping": sw_must, "_cv_isa": ISA, "warn_only": ["r"]})
+    r.append([lvl for lvl, _ in rep.msgs] == ["warning"])
+    print(f"  [{'ok ' if r[-1] else 'FAIL'}] warn_only demotes a MUST rule to a warning")
 
     ok = all(r)
     print("RESULT:", "PASS" if ok else "FAIL")

@@ -331,7 +331,7 @@ def _render_info_box(result: dict) -> str:
     for fi in archive_info:
         et = fi.get("entity_type") or ""
         dk = fi.get("data_kind") or ""
-        tag = (f'<span class="pf-tag">[{escape(et)}/{escape(dk)}]</span>'
+        tag = (f'<span class="pf-tag">[{escape(str(et))}/{escape(str(dk))}]</span>'   # the index is untrusted: any JSON value
                if et or dk else "")
         stats = (f'{fi["rows"]:,} rows &nbsp;·&nbsp; '
                  f'{fi["row_groups"]} row-group{"s" if fi["row_groups"] != 1 else ""}'

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mzPeak metadata scan settings list",
-  "description": "The list of scan settings pre-configuring acquisition settings. Analogous to https://peptideatlas.org/tmp/mzML1.1.0.html#scanSettingsList.",
+  "description": "The list of scan settings pre-configuring acquisition settings. Analogous to https://peptideatlas.org/tmp/mzML1.1.0.html#scanSettingsList",
   "$meta": {
     "summary": "file:schema/meta/scan_settings.md"
   },
@@ -17,14 +17,16 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "The unique identifier for this scan settings configuration"
+          "description": "The unique identifier for this scan settings configuration amongst all scan settings in this file.",
+          "x-key-space": "scan_settings"
         },
-        "source_file_references": {
+        "source_file_ids": {
           "type": "array",
           "items": {
-            "type": "string",
-            "description": "A reference to a source file id defined in the archive's file description ()"
-          }
+            "type": "string"
+          },
+          "description": "A reference to a source file id defined in the archive's file description that include the acquisition settings such as an instrument method file or target list.",
+          "x-references": "source_file"
         },
         "targets": {
           "type": "array",
@@ -48,12 +50,17 @@
         "parameters"
       ],
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "A unique identifier for this target, amongst all other targets in this file.",
+          "x-key-space": "target"
+        },
         "parameters": {
           "type": "array",
           "items": {
             "$ref": "https://raw.githubusercontent.com/HUPO-PSI/mzPeak-specification/refs/heads/main/schema/param.json"
           },
-          "description": "Additional parameters describing this target"
+          "description": "Additional parameters describing this target."
         }
       }
     }

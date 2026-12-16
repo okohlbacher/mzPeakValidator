@@ -1,33 +1,86 @@
 {
-  "about": {
-    "file": "imaging.rules.json",
-    "axis": "imaging",
-    "purpose": "Checks that apply only to MS-imaging archives: 1-based pixel coordinates, and integrity of any embedded optical images (TIFFs stored as ZIP members and described in metadata.imaging.images[]).",
-    "applies_to": "imaging archives only. An archive is 'imaging' when metadata.imaging.is_imaging is true OR a spectra_metadata column matches IMS_1000050 (position x). The coordinate rule self-gates on that; the image rules self-gate on the presence of metadata.imaging.images[] (no images[] -> they no-op).",
-    "spec_basis": "imzML2mzPeak docs/mzpeak-imaging-spec-suggestions.md, Edits 6-8: 1-based coordinates preserved from imzML; optical images embedded verbatim as images/image_NNNN.tiff and registered in metadata.imaging.images[]. Per that spec, a missing/mismatched optical image is a WARNING (auxiliary; outside the spectral L1 contract).",
-    "how_to_amend": "The image rules are data-driven via params: change 'list' to point at a different array in the index, or the field names (member/hash_field/size_field/media_type_field) to match a different metadata shape. To make image problems hard errors, change severity to 'error'. 'about'/'doc' are ignored by the engine.",
-    "primitives": {
-      "imaging_coordinates": "no params. If imaging, requires IMS_1000050_position_x AND IMS_1000051_position_y columns (checked independently) and that their minimum value is >= 1 (1-based).",
-      "member_exists": "params: list (dotted path to an array in mzpeak_index.json), member (field holding the archive member name). Each entry's member must be a present archive member.",
-      "blob_hash": "params: list, member, algo (e.g. sha256), hash_field, size_field. For each present member, recompute the digest and compare to hash_field; also compare byte length to size_field. Missing members are left to member_exists.",
-      "tiff_magic": "params: list, member, media_type_field, media_type. A member declared as media_type (default image/tiff), or named *.tif/*.tiff if no media_type, must start with a TIFF magic number (II*\\0 little-endian or MM\\0* big-endian)."
-    }
+ "about": {
+  "file": "imaging.rules.json",
+  "axis": "imaging",
+  "purpose": "The Imaging profile: pixel position columns of the scan metadata table, the pixel grid in the scan settings, the commit-pinned imaging vocabulary.",
+  "applies_to": "imaging archives only: metadata.imaging.enabled is true (the profile's check 1). Nothing here runs on any other archive, except one info finding of imaging_position_columns when an archive carries metadata.imaging or position columns without declaring the profile.",
+  "spec_basis": "docs/profiles/imaging.md, 'What a validator checks' 1-6. Not checked, because the profile leaves them open: whether positions count from 1, and whether the pixel counts bound the positions (Open items, Coordinate base); embedded optical images.",
+  "primitives": {
+   "imaging_positions": "no params. spectrum/scans table present with integer position_x and position_y (position_z optional), each with a column_mapping entry naming IMS:1000050 / IMS:1000051 / IMS:1000052. On an archive that does not declare the profile but has metadata.imaging or position columns: one info finding that the imaging checks are not applied.",
+   "imaging_position_pairs": "no params. Per row both of position_x / position_y set or both null; at least one row with both.",
+   "imaging_grid": "no params. Exactly one scan_settings_list entry with IMS:1000042 and IMS:1000043 (every occurrence an integer >= 1); every pixel size and max dimension occurrence carries a unit of length.",
+   "imaging_grid_terms": "params: terms. The one pixel-grid entry of scan_settings_list carries each of `terms`; no-op without exactly one grid entry.",
+   "imaging_preferred_unit": "params: [terms], [unit]. Warning for a pixel size / max dimension in a length unit other than `unit` (micrometre).",
+   "cv_uri_form": "params: cv, pattern, [form], [list], [require_imaging]. cv_list declares `cv` and each such entry's uri matches `pattern`."
   },
-  "rules": [
-    {"id": "imaging_coordinates_1based", "primitive": "imaging_coordinates", "severity": "error", "recovery": "none",
-     "doc": "Imaging archives carry both position_x and position_y, 1-based (min coordinate >= 1). The deliberate offset from the 0-based spectrum.index is intentional (coordinates are preserved verbatim from imzML). No params.",
-     "params": {}},
-
-    {"id": "image_member_present", "primitive": "member_exists", "severity": "warning", "recovery": "none",
-     "doc": "Every optical image declared in metadata.imaging.images[].archive_path is actually present in the archive. WARNING, not error: optical images are auxiliary. Amend 'list'/'member' if image bookkeeping moves elsewhere in the index.",
-     "params": {"list": "metadata.imaging.images", "member": "archive_path"}},
-
-    {"id": "image_blob_hash", "primitive": "blob_hash", "severity": "warning", "recovery": "recompute",
-     "doc": "A present image member's bytes match its declared sha256 and size_bytes. recovery=recompute: a stale digest is fixable without touching the image. Change 'algo' if a different hash is recorded; null/absent hash fields are skipped per entry.",
-     "params": {"list": "metadata.imaging.images", "member": "archive_path", "algo": "sha256", "hash_field": "sha256", "size_field": "size_bytes"}},
-
-    {"id": "image_tiff_magic", "primitive": "tiff_magic", "severity": "warning", "recovery": "none",
-     "doc": "An image declared image/tiff really begins with a TIFF magic number (guards against a truncated/mislabelled blob). v0.5 optical images are TIFF-only; if other media types are later allowed, gate this rule by adjusting media_type or add sibling rules per type.",
-     "params": {"list": "metadata.imaging.images", "member": "archive_path", "media_type_field": "media_type", "media_type": "image/tiff"}}
-  ]
+  "how_to_amend": "Each rule instantiates a primitive of mzpeak_validator/core.py. The engine reads only id / primitive / severity / recovery / params / fix; 'about' and 'doc' are documentation."
+ },
+ "rules": [
+  {
+   "id": "imaging_position_columns",
+   "primitive": "imaging_positions",
+   "severity": "error",
+   "recovery": "rederive",
+   "params": {},
+   "doc": "Checks 2-3: the scan metadata table has integer columns position_x and position_y (position_z, if present, is one too), each with a column mapping entry for its term. An archive with metadata.imaging or position columns but without metadata.imaging.enabled = true is no imaging archive (imaging.md:13-14 'An archive is an imaging archive when `metadata.imaging.enabled` ... is `true`'): one info finding says the imaging checks are not applied."
+  },
+  {
+   "id": "imaging_positions_paired",
+   "primitive": "imaging_position_pairs",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "Check 2: in every row position_x and position_y are both set or both null, and at least one row has both set."
+  },
+  {
+   "id": "imaging_grid_settings",
+   "primitive": "imaging_grid",
+   "severity": "error",
+   "recovery": "none",
+   "params": {},
+   "doc": "Checks 4-5: exactly one scan_settings_list entry carries IMS:1000042 and IMS:1000043, each with an integer value of at least 1; every pixel size and max dimension present carries a unit of length. A repeated term is checked in every occurrence (imaging.md:86-88)."
+  },
+  {
+   "id": "imaging_pixel_size_present",
+   "primitive": "imaging_grid_terms",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "terms": [
+     "IMS:1000046",
+     "IMS:1000047"
+    ]
+   },
+   "doc": "Pixel grid geometry, imaging.md:53-54: the pixel-grid entry SHOULD carry 'IMS:1000046 pixel size (x)' and 'IMS:1000047 pixel size y'. Warning only, and worded as advice: 'A writer that cannot determine the pixel size [SHOULD] omit it' (imaging.md:61)."
+  },
+  {
+   "id": "imaging_ims_cv_pinned",
+   "primitive": "cv_uri_form",
+   "severity": "error",
+   "recovery": "none",
+   "params": {
+    "cv": "IMS",
+    "require_imaging": true,
+    "pattern": "https://raw\\.githubusercontent\\.com/imzML/imzML/[0-9a-fA-F]{40}/imagingMS\\.obo",
+    "form": "https://raw.githubusercontent.com/imzML/imzML/<40-character commit hash>/imagingMS.obo"
+   },
+   "doc": "Check 6: cv_list declares IMS with a uri of the form https://raw.githubusercontent.com/imzML/imzML/<40-character commit hash>/imagingMS.obo. The hash may be written in either case: the specification fixes no case for it (it does so only for the SHA-512 checksums, index_file_components.md:120), and an upper-case hash names the same commit."
+  },
+  {
+   "id": "imaging_length_unit_micrometre",
+   "primitive": "imaging_preferred_unit",
+   "severity": "warning",
+   "recovery": "none",
+   "params": {
+    "terms": [
+     "IMS:1000044",
+     "IMS:1000045",
+     "IMS:1000046",
+     "IMS:1000047"
+    ],
+    "unit": "UO:0000017"
+   },
+   "doc": "Pixel grid geometry: pixel size and max dimension SHOULD use micrometre (UO:0000017); another unit of length is valid and warned about."
+  }
+ ]
 }

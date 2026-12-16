@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mzPeak array index schema",
-  "description": "Describe the JSON format of the mzPeak signal data array index that will be serialized in the file metadata",
+  "description": "The JSON format of the mzPeak signal data array index that will be serialized in the file metadata",
   "required": ["prefix", "entries"],
   "type": "object",
   "properties": {
@@ -20,7 +20,7 @@
   },
   "definitions": {
     "array_index_entry": {
-        "description": "Describe single type of array encoded as a Parquet column. If this array is one of the chunked layout's supporting formats, the properties should still refer to complete array.",
+        "description": "Describe a single type of array encoded as a Parquet column. If this array is one of the chunked layout's supporting formats, the properties should still refer to complete array.",
         "type": "object",
         "required": [
             "array_name",
@@ -28,8 +28,7 @@
             "context",
             "path",
             "data_type",
-            "array_type",
-            "unit"
+            "array_type"
         ],
         "properties": {
             "array_name": {
@@ -50,7 +49,8 @@
                     "chunk_values",
                     "chunk_encoding",
                     "chunk_secondary",
-                    "chunk_transform"
+                    "chunk_transform",
+                    "index"
                 ]
             },
             "context": {
@@ -73,7 +73,7 @@
                 "MS:1000521",
                 "MS:1000522",
                 "MS:1000519",
-                "MS:1000479"
+                "MS:1001479"
               ],
               "pattern": "\\S+:\\S+",
               "format": "curie"
@@ -92,27 +92,28 @@
             },
             "unit": {
               "type": ["string", "null"],
-              "description": "The unit describing the measurement, denoted using a CURIE for a child of UO:0000000|unit in the Unit Ontology, or an equivalent PSI-MS unit term. JSON Schema checks CURIE syntax only; the ancestry is verified by a CV-aware validator. null is permitted for dimensionless or raw-hardware arrays (e.g. TOF bin counts).",
+              "description": "The unit describing the measurement, denoted using a CURIE for a child of UO:0000000|unit in the Unit Ontology, or an equivalent PSI-MS unit term. JSON Schema checks CURIE syntax only; the ancestry is verified by a CV-aware validator.",
               "examples": ["MS:1000040", "MS:1000131", "UO:0000010"],
-              "pattern": "\\S+:\\S+"
+              "pattern": "\\S+:\\S+",
+              "format": "curie",
+              "default": null
             },
             "buffer_priority": {
-                "type": ["string", "null"],
+                "type": "string",
                 "description": "A flag to indicate this array is the representative instance of this array type. The primary array of its type SHOULD have a simplified name, otherwise the writer should make it as unique as possible without sacrificing readability.",
                 "enum": [
                     "primary",
-                    "secondary",
-                    null
+                    "secondary"
                 ]
             },
             "sorting_rank": {
                 "type": ["integer", "null"],
-                "description": "What order, following the entity index, this column was sorted in ascending order if any. The lower the rank, the earlier the dimension was sorted, starting from 0. If this value is null or absent, this array is assumed not to be sorted.",
+                "description": "The order in which this column was sorted ascending, if any. Rank 0 is the entity index and rank 1 is the main axis. The lower the rank, the earlier the dimension was sorted. If this value is null or absent, the array imposes no sort order, except for the `<entity_type>_index` entry, whose rank is 0.",
                 "default": null
             },
             "data_processing_id": {
                 "type": ["string", "null"],
-                "description": "The identifier of a data processing method that governs this array. If not specified, assumed to be the default data processing method for this run.",
+                "description": "The identifier of a data processing method that governs this array. If null or absent, the entry's `data_processing_id` in the primary metadata table applies, and if that is also null or absent, the run's `default_data_processing_id`.",
                 "default": null
             },
             "transform": {

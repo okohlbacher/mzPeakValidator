@@ -1,0 +1,68 @@
+{
+ "$schema": "./cv_mapping_rule.schema.json",
+ "model_name": "mzpeak_index.json",
+ "model_uri": "https://raw.githubusercontent.com/HUPO-PSI/mzPeak-specification/refs/heads/main/schema/mzpeak_index.json",
+ "model_version": "1.0.0",
+ "_note": "mzPeakValidator-authored CvMapping rules for term placement that the prose of the specification requires and its own CvMapping files (table_rules.json, semantic_rules.json) do not state. Not a specification artifact. A filter value `@a.b.c` in a path is ours: the value at that dotted path of mzpeak_index.json.",
+ "cv_reference_list": {
+  "cv_references": [
+   {
+    "cv_name": "PSI-MS",
+    "cv_identifier": "MS"
+   }
+  ]
+ },
+ "cv_mapping_rule_list": [
+  {
+   "id": "contact_attribute_must",
+   "scope_path": "/metadata/file_description/contacts[]",
+   "cv_element_path": "/metadata/file_description/contacts[]/parameters[]/accession",
+   "requirement_level": "MUST",
+   "cv_terms_combination_logic": "OR",
+   "cv_terms": [
+    {
+     "cv_identifier_ref": "MS",
+     "term_accession": "MS:1000585",
+     "term_name": "contact attribute",
+     "use_term": false,
+     "allow_children": true,
+     "is_repeatable": true
+    }
+   ]
+  },
+  {
+   "id": "sourcefile_checksum_should",
+   "scope_path": "/metadata/file_description/source_files[]",
+   "cv_element_path": "/metadata/file_description/source_files[]/parameters[]/accession",
+   "requirement_level": "SHOULD",
+   "cv_terms_combination_logic": "OR",
+   "cv_terms": [
+    {
+     "cv_identifier_ref": "MS",
+     "term_accession": "MS:1000561",
+     "term_name": "data file checksum type",
+     "use_term": false,
+     "allow_children": true,
+     "is_repeatable": true
+    }
+   ]
+  },
+  {
+   "id": "sourcefile_nativeid_should",
+   "scope_path": "/metadata/file_description/source_files[id=@metadata.run.default_source_file_id]",
+   "cv_element_path": "/metadata/file_description/source_files[id=@metadata.run.default_source_file_id]/parameters[]/accession",
+   "requirement_level": "SHOULD",
+   "cv_terms_combination_logic": "OR",
+   "cv_terms": [
+    {
+     "cv_identifier_ref": "MS",
+     "term_accession": "MS:1000767",
+     "term_name": "native spectrum identifier format",
+     "use_term": false,
+     "allow_children": true,
+     "is_repeatable": true
+    }
+   ]
+  }
+ ]
+}

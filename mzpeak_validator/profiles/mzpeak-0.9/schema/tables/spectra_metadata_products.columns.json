@@ -1,0 +1,35 @@
+{
+ "file": "spectra_metadata_products",
+ "also": [
+  "chromatograms_metadata_products"
+ ],
+ "source": "docs/schemas/spectra.md, Spectrum product selection metadata; chromatograms_metadata_products shares it",
+ "about": "Columns this specification defines for the table: logical type (integer = any signed or unsigned width; a list = any of the accepted types; absent = any type), whether the column is required, the CV term it carries (accession; term_marker = the column holds child-term CURIEs; self_ok = the term itself is allowed too; unit = the unit the specification fixes for its values; values = the only non-null values its definition names; unique = no non-null value twice \u2014 both keyword-less, checked as warnings by defined_column_values), and nested groups (columns). closed: a column not listed here MUST start with opt_ and have a column_mapping entry. A `parameters` column is defined at every level and its shape is checked by the engine. Edit this file to change what a table may hold. A column the chapter names only as an unlisted child of a term it MAY or MUST supply is not defined: it takes the opt_ prefix and a column mapping (metadata-tables.md:35, :184-190; Example 4's opt_calibration_spectrum).",
+ "closed": true,
+ "columns": {
+  "source_index": {
+   "type": "integer",
+   "required": true
+  },
+  "precursor_index": {
+   "type": "integer"
+  },
+  "product_index": {
+   "type": "integer"
+  },
+  "isolation_window": {
+   "type": "struct",
+   "columns": {
+    "isolation_window_target": {
+     "accession": "MS:1000827"
+    },
+    "isolation_window_lower_offset": {
+     "accession": "MS:1000828"
+    },
+    "isolation_window_upper_offset": {
+     "accession": "MS:1000829"
+    }
+   }
+  }
+ }
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "mzPeak metadata instrument configurations",
-  "description": "Describe the JSON format of instrument configurations used to acquire a mass spectrometry experiment",
+  "description": "The JSON format of instrument configurations used to acquire a mass spectrometry experiment",
   "$meta": {
     "summary": "file:schema/meta/instrument_configurations.md"
   },
@@ -13,19 +13,21 @@
     "instrument_configuration": {
       "type": "object",
       "description": "Describes a single instrument configuration that was used. Analogous to https://peptideatlas.org/tmp/mzML1.1.0.html#instrumentConfiguration",
-      "required": ["id", "components", "parameters", "software_reference"],
+      "required": ["id", "components", "parameters", "software_id"],
       "properties": {
         "components": {
           "type": "array",
-          "items": { "$ref": "#/definitions/component_type" }
+          "items": { "$ref": "#/definitions/component" }
         },
-        "software_reference": {
+        "software_id": {
           "type": "string",
-          "description": "The identifier for a software that was associated with the data acquisition process."
+          "description": "The identifier for a software that was associated with the data acquisition process. This **MUST** be a software_list[].id in the software list of the mzPeak archive.",
+          "x-references": "software"
         },
         "id": {
           "type": "integer",
-          "description": "A unique identifier for this instrument configuration."
+          "description": "A unique identifier for this instrument configuration amongst all instrument configurations in this file. This value is an integer for compact storage of references throughout the rest of the archive.",
+          "x-key-space": "instrument_configuration"
         },
         "parameters": {
           "type": "array",
@@ -33,10 +35,16 @@
             "$ref": "https://raw.githubusercontent.com/HUPO-PSI/mzPeak-specification/refs/heads/main/schema/param.json"
           },
           "description": "Additional parameters describing this configuration, like the instrument model and serial number"
+        },
+        "scan_settings_id": {
+          "type": ["string", "null"],
+          "description": "The identifier for a scan settings that was associated with this instrument configuration. If present, this **MUST** be a scan_settings_list[].id in the scan settings list of the mzPeak archive.",
+          "default": null,
+          "x-references": "scan_settings"
         }
       }
     },
-    "component_type": {
+    "component": {
       "type": "object",
       "description": "Describes an instrument component like the ion source, mass analyzer, or detector",
       "required": ["component_type", "order", "parameters"],
@@ -47,14 +55,15 @@
         },
         "order": {
           "type": "integer",
-          "description": "The order in which the analytes travels through the component"
+          "minimum": 1,
+          "description": "The order in which the analytes travel through the components. Values **MUST** be unique, ascending integers starting at 1."
         },
         "parameters": {
           "type": "array",
           "items": {
             "$ref": "https://raw.githubusercontent.com/HUPO-PSI/mzPeak-specification/refs/heads/main/schema/param.json"
           },
-          "description": "Additional parameters describing this component, like the particular hardware type or components"
+          "description": "Additional parameters describing this component, like the particular hardware type or components."
         }
       }
     }
